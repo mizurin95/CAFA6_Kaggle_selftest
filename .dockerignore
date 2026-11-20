@@ -1,0 +1,7 @@
+Data
+artifacts
+.git
+.claude
+.agents
+.scratch
+**/__pycache__

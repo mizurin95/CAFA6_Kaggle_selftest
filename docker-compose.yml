@@ -1,0 +1,26 @@
+services:
+  cafa6:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: cafa6:latest
+    container_name: cafa6
+    shm_size: "8gb"
+    ports:
+      - "127.0.0.1:8888:8888"   # JupyterLab, localhost only (no auth token)
+    volumes:
+      - ./Data:/workspace/Data:ro
+      - ./src:/workspace/src
+      - ./notebooks:/workspace/notebooks
+      - ./artifacts:/workspace/artifacts   # embeddings, models, submissions
+      - ./docs:/workspace/docs
+      - cafa6-cache:/cache                 # HF / torch model weights
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+volumes:
+  cafa6-cache:
