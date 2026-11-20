@@ -1,0 +1,7 @@
+artifacts/
+__pycache__/
+.ipynb_checkpoints/
+Data/
+.ipynb_checkpoints/
+*.pyc
+.pytest_cache/
