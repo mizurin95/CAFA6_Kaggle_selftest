@@ -16,6 +16,10 @@ RUN curl -fsSL https://github.com/bbuchfink/diamond/releases/download/v2.1.10/di
 COPY docker/requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 
+# pip upgrades torch beyond the base image's pin; the base image's torchvision/torchaudio
+# then no longer match and break `import transformers`. This project does not use them.
+RUN pip uninstall -y torchvision torchaudio
+
 WORKDIR /workspace
 EXPOSE 8888
 ENTRYPOINT ["/usr/bin/tini", "--"]
