@@ -8,6 +8,7 @@ from pathlib import Path
 
 MAX_THREADS = 4  # shared machine: never use more
 MEMORY_LIMIT = "4G"
+SENSITIVITY = 7.0  # MMseqs2 -s for the similarity search (default 5.7 misses remote pairs)
 
 LEAKAGE_NOTE = (
     "Cluster split does not remove leakage completely: it only separates pairs that "
@@ -121,8 +122,13 @@ def max_cross_fold_identity(fasta, folds: dict[str, int], workdir, floor: float 
     Returns (identity, (a, b)); (0.0, None) when no cross-fold hit reaches floor.
     Uses a more sensitive search (-s 7.0) than the clustering.
     """
+    hits = _search(Path(fasta), Path(workdir), floor, coverage, SENSITIVITY, threads)
+    return _max_cross(hits, folds)
+
+
+def _max_cross(hits, folds: dict[str, int]):
     best, pair = 0.0, None
-    for q, t, ident in _search(Path(fasta), Path(workdir), floor, coverage, 7.0, threads):
+    for q, t, ident in hits:
         if q in folds and t in folds and folds[q] != folds[t] and ident > best:
             best, pair = ident, (q, t)
     return best, pair
@@ -139,15 +145,16 @@ def build_cluster_split(fasta, out_dir, n_folds: int = 5, seed: int = 0,
     out_dir.mkdir(parents=True, exist_ok=True)
     clusters = cluster_fasta(fasta, out_dir / "cluster", min_seq_id, coverage, threads)
     # Greedy set-cover clustering can leave similar proteins in different clusters:
-    # merge any clusters joined by a hit >= threshold so none can cross folds.
-    links = ((q, t) for q, t, _ in
-             _search(fasta, out_dir / "link", min_seq_id, coverage, 5.7, threads)
-             if q in clusters and t in clusters)
-    clusters = _merge_linked(clusters, links)
+    # one sensitive all-vs-all search finds them, and clusters joined by a hit
+    # >= threshold are merged so none can cross folds. The same hit list (down to
+    # a lower floor) is then used to report the highest cross-fold identity, so
+    # "passed" is relative to this search's sensitivity (see LEAKAGE_NOTE).
+    hits = list(_search(fasta, out_dir / "search", max(min_seq_id - 0.2, 0.2),
+                        coverage, SENSITIVITY, threads))
+    clusters = _merge_linked(
+        clusters, ((q, t) for q, t, i in hits if i >= min_seq_id and q in clusters and t in clusters))
     folds = assign_folds(clusters, n_folds, seed)
-    max_id, pair = max_cross_fold_identity(fasta, folds, out_dir / "check",
-                                           floor=max(min_seq_id - 0.2, 0.2),
-                                           coverage=coverage, threads=threads)
+    max_id, pair = _max_cross(hits, folds)
     sizes = [sum(1 for f in folds.values() if f == k) for k in range(n_folds)]
     report = {
         "n_proteins": len(folds),
