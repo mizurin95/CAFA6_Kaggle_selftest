@@ -4,7 +4,7 @@ THIS IS A VALIDATION SCORE, NOT THE OFFICIAL SCORE.  The official CAFA 6 score i
 organisers on Annotations that accrue after the submission deadline.  Here the caller supplies a
 split into "known" Annotations (before the evaluation time) and "truth" (annotations at evaluation
 time), which only approximates that.  Report numbers from this module as "validation Weighted
-F-max", never as the CAFA 6 score.  Agreement with CAFA-evaluator is checked in ticket 03.
+F-max", never as the CAFA 6 score.  Agreement with CAFA-evaluator is checked in ticket 03 (docs/research/cafaeval-cross-check.md).
 
 Definition (Jiang et al. 2016, Genome Biol 17:184, supplement p.31, full evaluation mode):
 for one Aspect and one Knowledge group, at Confidence threshold tau, with W(t) = IA(t),
@@ -116,8 +116,15 @@ def _empty() -> GroupScore:
 
 def evaluate(predictions: pd.DataFrame, truth: pd.DataFrame, known: pd.DataFrame,
              ia: Mapping[str, float], graph: GoGraph,
-             thresholds: np.ndarray = DEFAULT_THRESHOLDS) -> MetricResult:
-    """Weighted F-max for every (Knowledge group, Aspect) plus per-group means and Final score."""
+             thresholds: np.ndarray = DEFAULT_THRESHOLDS, averaging: str = "macro") -> MetricResult:
+    """Weighted F-max for every (Knowledge group, Aspect) plus per-group means and Final score.
+
+    averaging="macro" (default, Jiang 2016) averages precision / recall per protein;
+    averaging="micro" pools the weighted sums over the proteins of the group (cafaeval's
+    `f_micro_w`: P = sum TP / sum predicted, R = sum TP / sum truth).
+    """
+    if averaging not in ("macro", "micro"):
+        raise ValueError(f"averaging must be 'macro' or 'micro', got {averaging!r}")
     thr = np.asarray(thresholds, dtype=float)
     n_thr = len(thr)
 
@@ -236,13 +243,20 @@ def evaluate(predictions: pd.DataFrame, truth: pd.DataFrame, known: pd.DataFrame
             pw, tpw = act_pred[idx], act_tp[idx]
             has = pw > 0
             m_cnt = has.sum(axis=0)
-            prec_sum = np.where(has, tpw / np.where(has, pw, 1.0), 0.0).sum(axis=0)
-            rec = (tpw / tw[idx][:, None]).mean(axis=0)
             ok_t = m_cnt > 0
+            if averaging == "micro":
+                pred_sum = pw.sum(axis=0)
+                prec = np.where(ok_t, tpw.sum(axis=0) / np.where(pred_sum > 0, pred_sum, 1.0), 0.0)
+                rec = tpw.sum(axis=0) / tw[idx].sum()
+            else:
+                prec_sum = np.where(has, tpw / np.where(has, pw, 1.0), 0.0).sum(axis=0)
+                rec = (tpw / tw[idx][:, None]).mean(axis=0)
+                prec = None
             if not ok_t.any():
                 groups[(g_name, a_name)] = GroupScore(0.0, float("nan"), 0.0, 0.0, len(idx))
                 continue
-            prec = np.where(ok_t, prec_sum / np.maximum(m_cnt, 1), 0.0)
+            if prec is None:
+                prec = np.where(ok_t, prec_sum / np.maximum(m_cnt, 1), 0.0)
             denom = prec + rec
             f = np.where(ok_t & (denom > 0), 2 * prec * rec / np.where(denom > 0, denom, 1.0), 0.0)
             f = np.where(ok_t, f, -1.0)
