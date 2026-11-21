@@ -4,9 +4,13 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Mọi protein trong Train set có Label set; mọi term trong Label set hợp lệ trong GO graph và thuộc đúng một Aspect
 - [ ] Label propagation chỉ đi theo quan hệ `is_a` và `part_of`; test bất biến: Label set của protein chứa mọi ancestor của mọi Annotation của nó
 - [ ] Root của ba Aspect có trong mọi Label set của Aspect tương ứng
 - [ ] Chạy được trong container `cafa6`; có test tự động
+
+## Answer
+
+Implemented in 11776c4 (`cafa6.data`: `GoGraph`, `load_annotations`, `build_label_sets`).
