@@ -58,7 +58,7 @@ def main(argv=None) -> int:
     ap.add_argument("--log-every", type=int, default=50)
     ap.add_argument("--label", default="")
     ap.add_argument("--device", default="cuda")
-    ap.add_argument("--git-commit", default=None)
+    ap.add_argument("--git-commit", "--commit", dest="git_commit", default=None)
     a = ap.parse_args(argv)
 
     t0 = time.time()
