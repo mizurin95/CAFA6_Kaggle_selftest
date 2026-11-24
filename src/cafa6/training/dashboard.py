@@ -70,6 +70,12 @@ function render(lines){
   document.getElementById("stat").innerHTML=["aspect: <b>"+(last.aspect||"-")+"</b>","epoch: <b>"+(last.epoch!=null?last.epoch:"-")+"</b>",
     "train loss: <b>"+fmt(stp.train_loss,4)+"</b>","samples/s: <b>"+fmt(stp.samples_per_s,0)+"</b>","VRAM: <b>"+fmt(stp.vram_mib,0)+" MiB</b>",
     "ETA: <b>"+hms(last.eta_s!=null?last.eta_s:stp.eta_s)+"</b>","state: <b>"+(end?"xong":"dang chay")+"</b>"].map(x=>"<span>"+x+"</span>").join("");
+  const ex=lines.filter(l=>l.event=="extract");
+  if(ex.length){const e=ex[ex.length-1];
+    document.getElementById("stat").innerHTML=["da xong: <b>"+e.done+" / "+e.total+" ("+(100*e.done/e.total).toFixed(1)+"%)</b>","cache hit: <b>"+e.cache_hits+"</b>","seq/s: <b>"+fmt(e.seq_per_s,2)+"</b>","RAM dinh: <b>"+fmt(e.peak_ram_gib,2)+" GiB</b>","VRAM dinh: <b>"+fmt(e.peak_vram_gib,2)+" GiB</b>","ETA: <b>"+hms(e.eta_s)+"</b>","state: <b>"+(end?"xong":"dang chay")+"</b>"].map(x=>"<span>"+x+"</span>").join("");
+    draw(panel("ex-done","Protein da xong","<span style='color:var(--c0)'>done</span>"),[{pts:ex.map(l=>[l.elapsed_s,l.done]),col:"--c0"}],0);
+    draw(panel("ex-rate","Toc do (seq/s tich luy)","<span style='color:var(--c1)'>seq/s</span>"),[{pts:ex.map(l=>[l.elapsed_s,l.seq_per_s]),col:"--c1"}],0);
+    draw(panel("ex-eta","ETA con lai (s)","<span style='color:var(--c2)'>eta_s</span>"),[{pts:ex.map(l=>[l.elapsed_s,l.eta_s]),col:"--c2"}],0);}
   ASPECTS.forEach(a=>{const L=by[a]||[];if(!L.length&&!document.getElementById("loss-"+a))return;
     const st=L.filter(l=>l.event=="step").map(l=>[l.step,l.train_loss]);
     const ep=L.filter(l=>l.event=="epoch");
