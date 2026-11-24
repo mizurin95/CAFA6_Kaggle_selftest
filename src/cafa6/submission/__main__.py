@@ -19,14 +19,24 @@ def main(argv=None) -> int:
     ap.add_argument("--output", required=True, type=Path)
     ap.add_argument("--config", type=Path, help="JSON file with SubmissionConfig keys")
     ap.add_argument("--seed", type=int, help="overrides the config seed")
+    ap.add_argument("--predictor", help="MODULE:FACTORY; factory(data_dir, config_dict) returns a predictor "
+                    "(default: frequency prior); config_dict is the 'predictor' key of --config")
     ap.add_argument("--no-validate", action="store_true", help="skip validating the written file")
     args = ap.parse_args(argv)
 
-    cfg = SubmissionConfig.from_dict(json.loads(args.config.read_text()) if args.config else {})
+    raw = json.loads(args.config.read_text()) if args.config else {}
+    predictor_cfg = raw.pop("predictor", {})
+    cfg = SubmissionConfig.from_dict(raw)
     if args.seed is not None:
         cfg = SubmissionConfig.from_dict({**cfg.to_dict(), "seed": args.seed})
     t0 = time.time()
-    stats = write_submission(args.data_dir, args.output, cfg)
+    predictor = None
+    if args.predictor:
+        import importlib
+
+        module, _, name = args.predictor.partition(":")
+        predictor = getattr(importlib.import_module(module), name)(args.data_dir, predictor_cfg)
+    stats = write_submission(args.data_dir, args.output, cfg, predictor)
     print(f"wrote {stats['rows']} rows for {stats['proteins']} proteins to {args.output} in {time.time() - t0:.1f}s")
     if args.no_validate:
         return 0
