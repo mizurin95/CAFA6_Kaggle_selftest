@@ -1,0 +1,4 @@
+{"seed": 0, "max_terms": 1500, "ancestor_policy": "keep_ancestors", "shard_proteins": 2000,
+ "predictor": {"hits": "artifacts/test_superset/hits.tsv.gz", "weights": "artifacts/ensemble/weights_prott5.json",
+  "models": {"prott5": "artifacts/ensemble/models/prott5.pt"},
+  "embeddings": {"prott5": "artifacts/embeddings/test_prott5"}, "aggregation": "bitscore_vote", "device": "cuda"}}
