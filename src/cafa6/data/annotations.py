@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from .fasta import iter_fasta
 from .go_graph import GoGraph
 
 _ASPECT_LETTERS = {"P": "BP", "C": "CC", "F": "MF"}
@@ -20,14 +21,7 @@ def load_annotations(path: str | Path) -> pd.DataFrame:
 
 def load_train_protein_ids(fasta_path: str | Path) -> list[str]:
     """Accessions (UniProt `sp|ACC|NAME` -> ACC, else first token) in FASTA order."""
-    ids = []
-    with open(fasta_path) as fh:
-        for line in fh:
-            if line.startswith(">"):
-                header = line[1:].split()[0]
-                parts = header.split("|")
-                ids.append(parts[1] if len(parts) >= 3 else header)
-    return ids
+    return [acc for acc, _ in iter_fasta(fasta_path)]
 
 
 def build_label_sets(annotations: pd.DataFrame, graph: GoGraph) -> dict[str, frozenset[str]]:

@@ -1,4 +1,4 @@
-"""Probabilities -> postprocessed predictions -> Weighted F-max (macro and micro) for one Aspect."""
+"""Sigmoid scores -> postprocessed predictions -> Weighted F-max (macro and micro) for one Aspect."""
 from __future__ import annotations
 
 import numpy as np

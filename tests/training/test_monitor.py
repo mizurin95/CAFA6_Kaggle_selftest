@@ -9,15 +9,14 @@ from cafa6.training.monitor import TrainLog, read_log
 
 
 def test_every_line_is_flushed_and_strict_json(tmp_path):
-    log = TrainLog(tmp_path / "r1", "r1")
-    log.write("step", "MF", step=5, epoch=1, train_loss=0.5, eta_s=float("nan"))
-    # read while the file is still open: the line must already be on disk
-    lines = (tmp_path / "r1" / "train_log.jsonl").read_text().splitlines()
+    with TrainLog(tmp_path / "r1", "r1") as log:
+        log.write("step", "MF", step=5, epoch=1, train_loss=0.5, eta_s=float("nan"))
+        # read while the file is still open: the line must already be on disk
+        lines = (tmp_path / "r1" / "train_log.jsonl").read_text().splitlines()
     assert len(lines) == 1
     rec = json.loads(lines[0])  # strict JSON: NaN became null
     assert rec["event"] == "step" and rec["aspect"] == "MF" and rec["eta_s"] is None
     assert {"time", "run"} <= set(rec)
-    log.close()
 
 
 def test_read_log_ignores_partial_last_line(tmp_path):

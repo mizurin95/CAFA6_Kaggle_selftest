@@ -21,6 +21,8 @@ def main(argv=None) -> int:
     ap.add_argument("--seed", type=int, help="overrides the config seed")
     ap.add_argument("--predictor", help="MODULE:FACTORY; factory(data_dir, config_dict) returns a predictor "
                     "(default: frequency prior); config_dict is the 'predictor' key of --config")
+    ap.add_argument("--check-parent-confidence", action="store_true",
+                    help="also verify parent Confidence >= child Confidence in the file (slow on big files)")
     ap.add_argument("--no-validate", action="store_true", help="skip validating the written file")
     args = ap.parse_args(argv)
 
@@ -42,7 +44,8 @@ def main(argv=None) -> int:
         return 0
     graph = GoGraph.from_obo(args.data_dir / "Train" / "go-basic.obo")
     test_ids = load_train_protein_ids(args.data_dir / "Test" / "testsuperset.fasta")
-    problems = validate_submission(args.output, graph, test_ids, cfg.max_terms)
+    problems = validate_submission(args.output, graph, test_ids, cfg.max_terms,
+                                  check_parent_confidence=args.check_parent_confidence)
     for p in problems:
         print("INVALID:", p, file=sys.stderr)
     return 1 if problems else 0

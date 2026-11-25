@@ -23,11 +23,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from cafa6.data import GoGraph, build_label_sets, load_annotations
+from cafa6.data import ASPECTS, GoGraph, build_label_sets, load_annotations
 from cafa6.experiments import ExperimentConfig, append_record
-from cafa6.experiments.baseline import _git_commit, _predict_fold, load_folds
+from cafa6.experiments.baseline import current_git_commit, predict_fold, load_folds
 from cafa6.homology import HomologyPredictor
-from cafa6.metric import evaluate, load_ia
+from cafa6.metric import AVERAGINGS, evaluate, load_ia
 from cafa6.pkvalidation import make_lk_holdout, make_pk_holdout
 from cafa6.training.monitor import clean
 
@@ -35,8 +35,6 @@ from .blend import AspectWeights, blend
 from .oof import load_oof, probs_to_frame
 from .weights import select_weights
 
-ASPECTS = ("MF", "BP", "CC")
-AVERAGINGS = ("macro", "micro")
 VALIDATION_KIND = ("ensemble: internal NK-style validation on Cluster split (weights chosen on a separate selector fold), "
                    "plus approximate PK-like / LK-like simulation by Annotation holdout; NOT the official score")
 EMPTY_KNOWN = pd.DataFrame({"protein": [], "term": []})
@@ -128,7 +126,7 @@ def select_fold_weights(data: Data, fold: int, mlp_names, n_folds: int, selector
 
 
 class FrameSource:
-    """Predictor over a pre-computed frame (so `_predict_fold` can post-process it in shards)."""
+    """Predictor over a pre-computed frame (so `predict_fold` can post-process it in shards)."""
 
     def __init__(self, frame: pd.DataFrame):
         self.frame = frame.sort_values("protein", kind="stable")
@@ -148,7 +146,7 @@ def raw_ensemble(src: FoldSources, weights: dict) -> pd.DataFrame:
 def postprocess_fold(raw: pd.DataFrame, graph, ids, max_terms=1500, policy="keep_ancestors", shard=2000):
     """Prediction propagation + cap (+ 3-decimal rounding) exactly as in tickets 07-12."""
     cfg = ExperimentConfig(max_terms=max_terms, ancestor_policy=policy, shard_proteins=shard)
-    return _predict_fold(FrameSource(raw), list(ids), graph, cfg)
+    return predict_fold(FrameSource(raw), list(ids), graph, cfg)
 
 
 def score_nk(preds, data: Data, val_ids) -> dict:
@@ -265,7 +263,7 @@ def finalize(per_fold, configs, fold_ids, sources, concat, selector_size, seed, 
                    "metric_averaging": list(AVERAGINGS), "validation_kind": VALIDATION_KIND,
                    "runtime_seconds": runtime,
                    "peak_ram_gib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20,
-                   "git_commit": git_commit or _git_commit(), "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+                   "git_commit": git_commit or current_git_commit(), "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
     append_record(log_path, clean(record))
     return record
 
@@ -325,7 +323,7 @@ def policy_comparison(config_sources, data_dir="Data", folds_file="artifacts/spl
            "config": {"mlps": mlps, "selector_fold": sel, "weights": {a: w[a].to_dict() for a in ASPECTS},
                       "caps": list(caps), "homology_aggregation": HOMOLOGY_AGGREGATION},
            "validation_kind": VALIDATION_KIND, "results": rows, "runtime_seconds": time.time() - t0,
-           "git_commit": git_commit or _git_commit(), "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+           "git_commit": git_commit or current_git_commit(), "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
     append_record(log_path, clean(rec))
     return rec
 

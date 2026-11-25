@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from cafa6.data import GoGraph, load_annotations
+from cafa6.data import ASPECTS, GoGraph, load_annotations
 from cafa6.metric import DEFAULT_THRESHOLDS, evaluate, load_ia
 
 PINNED_SHA = "d09ba823b15d4e8a57cd1311c73e5fec3ef1c035"
@@ -26,7 +26,6 @@ ATOL = 1e-9
 UP_GRID = np.arange(0.01, 1, 0.01)  # cafaeval's grid: 0.01 .. 0.99 (99 values, no 1.00)
 CACHE = Path(os.environ.get("CAFAEVAL_CACHE", "/workspace/artifacts/cafaeval")) / PINNED_SHA / "src"
 NS = {"MF": "molecular_function", "BP": "biological_process", "CC": "cellular_component"}
-ASPECTS = ("MF", "BP", "CC")
 GROUPS = ("NK", "LK", "PK")
 REAL_OBO = Path("/workspace/Data/Train/go-basic.obo")
 REAL_IA = Path("/workspace/Data/IA.tsv")

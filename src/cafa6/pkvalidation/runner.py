@@ -19,14 +19,13 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
-from cafa6.data import GoGraph, build_label_sets, load_annotations
+from cafa6.data import ASPECTS, GoGraph, build_label_sets, load_annotations
 from cafa6.experiments import ExperimentConfig, append_record
-from cafa6.experiments.baseline import _default_factory, _predict_fold, load_folds
-from cafa6.metric import evaluate, load_ia
+from cafa6.experiments.baseline import default_factory, predict_fold, load_folds
+from cafa6.metric import AVERAGINGS, evaluate, load_ia
 
-from .holdout import ASPECTS, assert_no_leak, make_lk_holdout, make_pk_holdout
+from .holdout import assert_no_leak, make_lk_holdout, make_pk_holdout
 
-AVERAGINGS = ("macro", "micro")
 GROUPS = ("NK", "LK", "PK")
 VALIDATION_KIND = (
     "approximate simulation by holding out Annotations of Train proteins (PK-like / LK-like) "
@@ -67,7 +66,7 @@ def _score(preds_fn, proteins, truth, known, ia, graph):
 
 def run_pk_validation(annotations: pd.DataFrame, label_sets: dict, folds: dict, graph: GoGraph,
                       ia: dict, config: PKValidationConfig | None = None,
-                      predictor_factory: Callable = _default_factory) -> dict:
+                      predictor_factory: Callable = default_factory) -> dict:
     cfg = config or PKValidationConfig()
     ecfg = cfg.experiment_config()
     t0 = time.time()
@@ -81,7 +80,7 @@ def run_pk_validation(annotations: pd.DataFrame, label_sets: dict, folds: dict, 
         predictor = predictor_factory(train, cfg.seed, cfg.prior_top_terms)
 
         def predict(proteins):
-            return _predict_fold(predictor, list(proteins), graph, ecfg)[0]
+            return predict_fold(predictor, list(proteins), graph, ecfg)[0]
 
         rec = {avg: {"fold": int(k)} for avg in AVERAGINGS}
 
@@ -144,7 +143,7 @@ def run_pk_validation(annotations: pd.DataFrame, label_sets: dict, folds: dict, 
 
 def run_experiment(data_dir, folds_path, log_path, config: PKValidationConfig | None = None,
                    git_commit: str | None = None, label: str = "") -> dict:
-    from cafa6.experiments.baseline import _git_commit
+    from cafa6.experiments.baseline import current_git_commit
 
     data_dir = Path(data_dir)
     graph = GoGraph.from_obo(data_dir / "Train" / "go-basic.obo")
@@ -153,7 +152,7 @@ def run_experiment(data_dir, folds_path, log_path, config: PKValidationConfig | 
     folds = load_folds(folds_path)
     ia = load_ia(data_dir / "IA.tsv")
     rec = run_pk_validation(ann, labels, folds, graph, ia, config)
-    rec["git_commit"] = git_commit or _git_commit()
+    rec["git_commit"] = git_commit or current_git_commit()
     rec["label"] = label
     rec["folds_file"] = str(folds_path)
     rec["timestamp"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")

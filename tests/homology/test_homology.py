@@ -103,3 +103,61 @@ def test_query_without_hit_gets_no_rows(tmp_path):
     seqs["LONE"] = _seq(77)
     pred = HomologyPredictor(seqs, train, tmp_path)
     assert pred.predict(["LONE"]).empty
+
+
+def _searcher_without_diamond(tmp_path):
+    ds = DiamondSearcher.__new__(DiamondSearcher)  # skip makedb: only `_run` is under test
+    ds.workdir = tmp_path
+    ds.stats = {"seconds": 0.0, "peak_rss_mb": 0.0, "slow": 0.0}
+    return ds
+
+
+def _alive(pid: int) -> bool:
+    import os
+
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    with open(f"/proc/{pid}/stat") as fh:
+        return fh.read().split(")")[-1].split()[0] != "Z"
+
+
+def test_run_timeout_kills_the_child(tmp_path, monkeypatch):
+    import subprocess
+    import time
+
+    ds = _searcher_without_diamond(tmp_path)
+    started = []
+    real = subprocess.Popen
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: started.append(real(*a, **k)) or started[-1])
+    t0 = time.time()
+    with pytest.raises(TimeoutError):
+        ds._run(["sleep", "30"], "slow", timeout=0.3)
+    assert time.time() - t0 < 10
+    assert started[0].poll() is not None  # reaped, not left running
+
+
+def test_run_kills_the_child_on_keyboard_interrupt(tmp_path, monkeypatch):
+    import subprocess
+    import time
+
+    import cafa6.homology.diamond as D
+
+    ds = _searcher_without_diamond(tmp_path)
+    started = []
+    real = subprocess.Popen
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: started.append(real(*a, **k)) or started[-1])
+    calls = {"n": 0}
+
+    def interrupt(pid):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise KeyboardInterrupt
+        return 0
+
+    monkeypatch.setattr(D, "_vm_hwm_kb", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        ds._run(["sleep", "30"], "slow")
+    assert started[0].poll() is not None
+    assert not _alive(started[0].pid)

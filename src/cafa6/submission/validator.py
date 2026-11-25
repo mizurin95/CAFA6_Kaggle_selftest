@@ -130,12 +130,46 @@ def _structure_global(path, graph, test_ids, chunk_rows, max_terms, errors: _Err
         errors.add(f"protein(s) with more than {max_terms} terms", None, count=int((counts > max_terms).sum()))
 
 
+def _parent_confidence_pass(path, graph, chunk_rows, errors: _Errors):
+    """Every written parent has Confidence >= each of its written children (same protein).
+
+    Streams one protein block at a time (a protein's rows must be adjacent, which the caller has
+    established); only direct is_a / part_of edges are compared, which with a complete ancestor
+    set implies the whole chain.  A missing parent is not reported here.
+    """
+    edges = pd.DataFrame([(t, p) for t in graph.terms for p in graph.parents(t)], columns=["term", "parent"])
+    carry = None
+
+    def check(rows: pd.DataFrame):
+        kids = rows.merge(edges, on="term")
+        up = rows.rename(columns={"term": "parent", "conf": "parent_conf"})[["protein", "parent", "parent_conf"]]
+        both = kids.merge(up, on=["protein", "parent"])
+        errors.add("parent GO term has lower confidence than a child", both["parent_conf"] < both["conf"])
+
+    for chunk in _read_chunks(path, chunk_rows):
+        go = chunk.loc[chunk["term"] != "Text", ["protein", "term", "confidence"]]
+        go = go.assign(conf=pd.to_numeric(go["confidence"], errors="coerce")).drop(columns="confidence")
+        go = go.dropna()
+        if carry is not None:
+            go = pd.concat([carry, go], ignore_index=True)
+        if go.empty:
+            carry = None
+            continue
+        tail = (go["protein"] != go["protein"].iloc[-1])[::-1].cummax()[::-1]
+        done, carry = go[tail.to_numpy()], go[~tail.to_numpy()]
+        if not done.empty:
+            check(done)
+    if carry is not None and not carry.empty:
+        check(carry)
+
+
 def validate_submission(
     path: str | Path,
     graph: GoGraph,
     test_protein_ids: Collection[str],
     max_terms: int = MAX_TERMS_PER_PROTEIN,
     chunk_rows: int = 1_000_000,
+    check_parent_confidence: bool = False,
 ) -> list[str]:
     """Check an existing submission file; returns a list of problems (empty means valid).
 
@@ -145,6 +179,11 @@ def validate_submission(
     protein. Optional Text rows (`ID<TAB>Text<TAB>confidence<TAB>text`) are tolerated and not
     checked beyond their confidence. Reads the file in chunks, so memory stays bounded when each
     protein's lines are adjacent (as the writer produces); otherwise it keeps 8 bytes per row.
+
+    `check_parent_confidence=True` also checks that every written parent has Confidence >= its
+    written children (Prediction propagation survived the rounding).  It is off by default
+    because it joins every row with its parent edges (minutes on a 200M-row file); it needs each
+    protein's rows to be adjacent and is skipped, with an error, when they are not.
     """
     path = Path(path)
     test_ids = set(test_protein_ids)
@@ -153,6 +192,10 @@ def validate_submission(
         _format_pass(path, graph, test_ids, chunk_rows, errors)
         if not _structure_contiguous(path, chunk_rows, max_terms, errors):
             _structure_global(path, graph, test_ids, chunk_rows, max_terms, errors)
+            if check_parent_confidence:
+                errors.add("parent Confidence check skipped: protein rows are not adjacent", None)
+        elif check_parent_confidence:
+            _parent_confidence_pass(path, graph, chunk_rows, errors)
     except pd.errors.ParserError as exc:
         errors.add(f"malformed line: {exc}", None)
     return errors.items

@@ -15,12 +15,12 @@ import numpy as np
 import pandas as pd
 import torch
 
+from cafa6.data import ASPECTS
 from cafa6.training import vocab as V
 from cafa6.training.mlp import Mlp, MlpConfig, config_dict, fit, label_matrix, predict_probs
 
 from .blend import AspectWeights, blend
 
-ASPECTS = ("MF", "BP", "CC")
 _EMPTY = ["protein", "term", "confidence"]
 
 

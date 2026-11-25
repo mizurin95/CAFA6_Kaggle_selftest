@@ -52,7 +52,7 @@ def validation_gain(terms: list[str], probs: np.ndarray, truth: np.ndarray, ia: 
                     thresholds: np.ndarray | None = None) -> dict[str, float]:
     """Marginal gain of each term to the micro Weighted F-max on the selector fold.
 
-    probs, truth: (n_proteins, len(terms)) reference-model probabilities and Label set indicators.
+    probs, truth: (n_proteins, len(terms)) reference-model sigmoid scores and Label set indicators.
     At threshold tau the micro F is 2*TP / (P + T) with TP, P, T the IA-weighted counts of correct,
     predicted and true pairs.  Adding a term with (tp_t, p_t) changes F in the direction of
     tp_t - F/2 * p_t, so the term's gain at tau is IA_t * (tp_t - F(tau)/2 * p_t); we take it at the

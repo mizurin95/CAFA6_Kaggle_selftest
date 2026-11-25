@@ -252,3 +252,39 @@ def test_command_line_entry_point(data_dir, graph, test_ids, tmp_path):
     ref = tmp_path / "ref.tsv"
     run(data_dir, ref, seed=5, max_terms=4)
     assert out.read_bytes() == ref.read_bytes()
+
+
+def test_written_file_has_parent_confidence_at_least_children(data_dir, graph, test_ids, tmp_path):
+    """Raw predictions that violate the invariant (children above parents, several proteins, an
+    unrelated MF branch); assert on the lines of the written file, then on the validator."""
+    out = tmp_path / "s.tsv"
+    rows = [
+        ("TE000", "GO:0000004", 0.9), ("TE000", "GO:0000003", 0.2), ("TE000", "GO:0000001", 0.1),
+        ("TE000", "GO:0000002", 0.05), ("TE001", "GO:0000012", 0.7), ("TE001", "GO:0000011", 0.3),
+        ("TE002", "GO:0000003", 0.456), ("TE002", "GO:0000001", 0.4559),
+    ]
+    write_submission(data_dir, out, SubmissionConfig(), predictor=FixedPredictor(rows))
+    per = defaultdict(dict)
+    for line in out.read_text().splitlines():
+        p, t, c = line.split("\t")
+        per[p][t] = float(c)
+    assert set(per) == {"TE000", "TE001", "TE002"}
+    n_pairs = 0
+    for p, conf in per.items():
+        for t, c in conf.items():
+            for anc in graph.ancestors(t):
+                assert conf[anc] >= c, (p, t, anc)
+                n_pairs += 1
+    assert n_pairs > 10
+    assert per["TE000"]["GO:0000002"] == 0.9  # raised from 0.05 by its descendant GO:0000004
+    assert validate_submission(out, graph, test_ids, check_parent_confidence=True) == []
+
+
+def test_validator_flags_parent_below_child(graph, test_ids, tmp_path):
+    bad = write(tmp_path / "bad.tsv", ["TE000\tGO:0000003\t0.5", "TE000\tGO:0000001\t0.4", "TE001\tGO:0000001\t0.1"])
+    assert validate_submission(bad, graph, test_ids) == []  # off by default
+    assert any("parent" in e for e in validate_submission(bad, graph, test_ids, check_parent_confidence=True))
+    # a protein's block split across chunks is still checked as one block
+    assert any("parent" in e for e in validate_submission(bad, graph, test_ids, chunk_rows=1, check_parent_confidence=True))
+    ok = write(tmp_path / "ok.tsv", ["TE000\tGO:0000003\t0.4", "TE000\tGO:0000001\t0.4", "TE001\tGO:0000001\t0.1"])
+    assert validate_submission(ok, graph, test_ids, chunk_rows=1, check_parent_confidence=True) == []
