@@ -15,12 +15,12 @@ from pathlib import Path
 
 import numpy as np
 
-from cafa6.data import GoGraph, build_label_sets, load_annotations
-from cafa6.experiments.baseline import _git_commit, load_folds
+from cafa6.data import ASPECTS, GoGraph, build_label_sets, load_annotations
+from cafa6.experiments.baseline import current_git_commit, load_folds
 from cafa6.metric import load_ia
 
 from .mlp import MlpConfig
-from .runner import ASPECTS, Dataset, RunConfig, finish, run_cross_validation
+from .runner import Dataset, RunConfig, finish, run_cross_validation
 
 
 def load_dataset(data_dir, folds_path, emb_dir) -> Dataset:
@@ -65,7 +65,7 @@ def main(argv=None) -> int:
     ds = load_dataset(a.data_dir, a.folds_file, a.emb_dir)
     print(f"dataset: {len(ds.ids)} proteins, dim {ds.x.shape[1]}, load {time.time() - t0:.0f}s", flush=True)
     mlp = MlpConfig(hidden=a.hidden, epochs=a.epochs, seed=a.seed, log_every=a.log_every)
-    commit = a.git_commit or _git_commit()
+    commit = a.git_commit or current_git_commit()
     sel_cache: dict = {}
     jobs = []  # (aspects, k)
     if a.k:

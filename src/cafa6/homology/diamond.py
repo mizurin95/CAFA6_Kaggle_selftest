@@ -54,17 +54,26 @@ class DiamondSearcher:
         self._run(["diamond", "makedb", "--in", str(fasta), "-d", str(self.workdir / "db"),
                    "--threads", str(threads), "--quiet"], "makedb_seconds")
 
-    def _run(self, cmd: list[str], key: str) -> None:
+    def _run(self, cmd: list[str], key: str, timeout: float | None = None) -> None:
+        """Run `cmd`, sampling its peak memory.  The child is killed if `timeout` seconds pass
+        or if anything (e.g. KeyboardInterrupt) interrupts the wait; a timeout raises TimeoutError."""
         t0 = time.time()
         errfile = self.workdir / "stderr.txt"
         peak_kb = 0
         with open(errfile, "w") as err_fh:
             proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=err_fh)
-            # Sample VmHWM of the diamond process itself.  (ru_maxrss of a forked child inherits the
-            # parent's high-water mark, which would overstate diamond's memory.)
-            while proc.poll() is None:
-                peak_kb = max(peak_kb, _vm_hwm_kb(proc.pid))
-                time.sleep(0.1)
+            try:
+                # Sample VmHWM of the diamond process itself.  (ru_maxrss of a forked child inherits the
+                # parent's high-water mark, which would overstate diamond's memory.)
+                while proc.poll() is None:
+                    if timeout is not None and time.time() - t0 > timeout:
+                        raise TimeoutError(f"{cmd[0]} {cmd[1]} exceeded {timeout} s and was killed")
+                    peak_kb = max(peak_kb, _vm_hwm_kb(proc.pid))
+                    time.sleep(0.1)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
         dt = time.time() - t0
         self.stats[key] += dt
         self.stats["seconds"] += dt

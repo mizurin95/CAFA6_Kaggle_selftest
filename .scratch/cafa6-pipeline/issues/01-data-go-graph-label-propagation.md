@@ -6,10 +6,10 @@
 
 **Status:** resolved
 
-- [ ] Mọi protein trong Train set có Label set; mọi term trong Label set hợp lệ trong GO graph và thuộc đúng một Aspect
-- [ ] Label propagation chỉ đi theo quan hệ `is_a` và `part_of`; test bất biến: Label set của protein chứa mọi ancestor của mọi Annotation của nó
-- [ ] Root của ba Aspect có trong mọi Label set của Aspect tương ứng
-- [ ] Chạy được trong container `cafa6`; có test tự động
+- [x] Mọi protein trong Train set có Label set; mọi term trong Label set hợp lệ trong GO graph và thuộc đúng một Aspect
+- [x] Label propagation chỉ đi theo quan hệ `is_a` và `part_of`; test bất biến: Label set của protein chứa mọi ancestor của mọi Annotation của nó
+- [x] Root của ba Aspect có trong mọi Label set của Aspect tương ứng
+- [x] Chạy được trong container `cafa6`; có test tự động
 
 ## Answer
 

@@ -6,11 +6,11 @@
 
 **Status:** resolved
 
-- [ ] Mọi protein được gán đúng một fold; không protein nào cùng cụm ở hai fold khác nhau (test tự động)
-- [ ] Kiểm tra sequence similarity giữa các fold: báo cáo mức tương đồng cao nhất giữa protein ở hai fold khác nhau và xác nhận không có cặp nào vượt ngưỡng đã chọn
-- [ ] Kích thước các fold cân bằng ở mức chấp nhận được và có báo cáo
-- [ ] Kết quả deterministic khi cố định seed và cấu hình
-- [ ] Ghi rõ giới hạn: Cluster split không loại bỏ hoàn toàn leakage
+- [x] Mọi protein được gán đúng một fold; không protein nào cùng cụm ở hai fold khác nhau (test tự động)
+- [x] Kiểm tra sequence similarity giữa các fold: báo cáo mức tương đồng cao nhất giữa protein ở hai fold khác nhau và xác nhận không có cặp nào vượt ngưỡng đã chọn
+- [x] Kích thước các fold cân bằng ở mức chấp nhận được và có báo cáo
+- [x] Kết quả deterministic khi cố định seed và cấu hình
+- [x] Ghi rõ giới hạn: Cluster split không loại bỏ hoàn toàn leakage
 
 ## Answer
 

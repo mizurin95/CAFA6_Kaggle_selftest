@@ -22,12 +22,13 @@ import numpy as np
 import pandas as pd
 import torch
 
+from cafa6.data import ASPECTS
 from cafa6.experiments import append_record
-from cafa6.experiments.baseline import _git_commit
+from cafa6.experiments.baseline import current_git_commit
 from cafa6.training.__main__ import load_dataset
 from cafa6.training.mlp import MlpConfig, config_dict, predict_probs
 from cafa6.training.monitor import TrainLog, clean
-from cafa6.training.runner import (ASPECTS, RunConfig, _aspect_truth, _train_mlp, fixed_subset,
+from cafa6.training.runner import (RunConfig, _aspect_truth, _train_mlp, fixed_subset,
                                    select_vocabulary, split_for_fold)
 
 VALIDATION_KIND = "internal NK-style validation on Cluster split (out-of-fold MLP predictions); not the official score"
@@ -65,7 +66,7 @@ def load_oof(out_dir, fold: int, aspect: str) -> tuple[list[str], list[str], np.
 
 def probs_to_frame(probs: np.ndarray, ids: list[str], terms: list[str], min_confidence: float = MIN_CONFIDENCE,
                    rows: np.ndarray | None = None) -> pd.DataFrame:
-    """Dense (n, K) probabilities -> sparse DataFrame[protein, term, confidence] (confidence >= min)."""
+    """Dense (n, K) sigmoid scores -> sparse DataFrame[protein, term, confidence] (confidence >= min)."""
     p = np.asarray(probs if rows is None else probs[rows], dtype=np.float32)
     prot = np.asarray(ids if rows is None else [ids[i] for i in rows], dtype=object)
     r, c = np.nonzero(p >= min_confidence)
@@ -125,7 +126,7 @@ def build_oof(emb_dir, name: str, out_root, data_dir="Data", folds_file="artifac
            "fold_scheme": {"n_folds": int(ds.fold.max()) + 1, "kind": "cluster split (MMseqs2), train on other folds"},
            "validation_kind": VALIDATION_KIND, "runtime_seconds": runtime, "peak_ram_gib": peak_ram,
            "peak_vram_gib": peak_vram, "log_path": str(Path(log_root) / run_id / "train_log.jsonl"),
-           "git_commit": git_commit or _git_commit(), "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+           "git_commit": git_commit or current_git_commit(), "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
     append_record(runs_log, clean(rec))
     return rec
 

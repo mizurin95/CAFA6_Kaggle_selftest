@@ -14,6 +14,7 @@ into ``<dash-root>/<run>/train_log.jsonl`` as ``event: "extract"`` records.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import random
 import resource
@@ -55,12 +56,17 @@ def main(argv=None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     ex = ProtT5Extractor(a.model, cache_dir=a.cache, long_policy=a.policy, max_length=a.max_length,
                          max_tokens_per_batch=a.max_tokens)
-    mirror = None
-    if a.dash_root:
-        d = Path(a.dash_root) / f"extract-prott5-{out.name}"
-        d.mkdir(parents=True, exist_ok=True)
-        mirror = open(d / "train_log.jsonl", "a", encoding="utf-8")
-    prog = open(out / "progress.jsonl", "a", encoding="utf-8")
+    with contextlib.ExitStack() as stack:
+        mirror = None
+        if a.dash_root:
+            d = Path(a.dash_root) / f"extract-prott5-{out.name}"
+            d.mkdir(parents=True, exist_ok=True)
+            mirror = stack.enter_context(open(d / "train_log.jsonl", "a", encoding="utf-8"))
+        prog = stack.enter_context(open(out / "progress.jsonl", "a", encoding="utf-8"))
+        return _extract(a, ex, records, out, mirror, prog, torch)
+
+
+def _extract(a, ex, records, out, mirror, prog, torch) -> int:
 
     def emit(rec):
         line = json.dumps(rec, sort_keys=True)
