@@ -2,7 +2,7 @@
 
 For validation fold k the DIAMOND database holds only proteins of the other folds; DIAMOND runs
 once per fold and every aggregation function is scored on the same hits.  Predictions go through
-Prediction propagation and the term cap exactly as in the baseline (`_predict_fold`).
+Prediction propagation and the term cap exactly as in the baseline (`predict_fold`).
 
 VALIDATION KIND: internal NK-style validation on the Cluster split (known Annotations empty);
 not the official CAFA 6 score.
@@ -18,10 +18,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from cafa6.data import GoGraph, build_label_sets, load_annotations
+from cafa6.data import ASPECTS, GoGraph, build_label_sets, iter_fasta, load_annotations
 from cafa6.experiments import ExperimentConfig, append_record
-from cafa6.experiments.baseline import ASPECTS, AVERAGINGS, _git_commit, _predict_fold, load_folds
-from cafa6.metric import evaluate, load_ia
+from cafa6.experiments.baseline import current_git_commit, load_folds, predict_fold
+from cafa6.metric import AVERAGINGS, evaluate, load_ia
 
 from .aggregate import AGGREGATIONS
 from .predictor import HomologyPredictor
@@ -53,20 +53,7 @@ class HomologyConfig:
 
 def read_fasta(path) -> dict[str, str]:
     """accession -> sequence (UniProt sp|ACC|NAME headers use ACC)."""
-    seqs, cur, buf = {}, None, []
-    with open(path) as fh:
-        for line in fh:
-            if line.startswith(">"):
-                if cur is not None:
-                    seqs[cur] = "".join(buf)
-                head = line[1:].split()[0]
-                parts = head.split("|")
-                cur, buf = (parts[1] if len(parts) >= 3 else head), []
-            else:
-                buf.append(line.strip())
-    if cur is not None:
-        seqs[cur] = "".join(buf)
-    return seqs
+    return dict(iter_fasta(path))
 
 
 def _bin_of(best: pd.Series, proteins) -> dict[str, list[str]]:
@@ -124,7 +111,7 @@ def run_homology(annotations, label_sets, folds, sequences, graph, ia, config: H
         groups = _bin_of(best, val)
         for agg in aggs:
             pred = HomologyPredictor(sequences, train, hits=hits, aggregation=agg)
-            preds, dropped = _predict_fold(pred, val, graph, ecfg)
+            preds, dropped = predict_fold(pred, val, graph, ecfg)
             for m in AVERAGINGS:
                 f, nk = _score(preds, truth, ia, graph, m)
                 per[agg][m].append({"fold": int(k), "n_proteins": len(val), "fmax": f, "nk_mean": nk,
@@ -183,7 +170,7 @@ def run_experiment(data_dir, folds_path, log_path, config=None, fold_ids=None, w
     ia = load_ia(data_dir / "IA.tsv")
     recs = run_homology(ann, labels, folds, seqs, graph, ia, config, fold_ids, workdir, hits_dir, bins)
     for r in recs:
-        r["git_commit"] = git_commit or _git_commit()
+        r["git_commit"] = git_commit or current_git_commit()
         r["label"] = label
         r["folds_file"] = str(folds_path)
         r["timestamp"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")

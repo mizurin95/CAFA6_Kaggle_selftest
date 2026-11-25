@@ -6,10 +6,10 @@
 
 **Status:** resolved
 
-- [ ] Báo cáo Weighted F-max theo từng Aspect và Final score trên validation (Cluster split), gọi rõ là validation score nội bộ
-- [ ] Mỗi lần chạy lưu cấu hình và kết quả vào experiment log để so sánh các lần chạy
-- [ ] So sánh các chính sách giữ ancestor của ticket 05 bằng Weighted F-max và chọn mặc định có số liệu; với mỗi chính sách lưu cả Weighted F-max và số lượng term bị loại do giới hạn 1.500 term (trong experiment log)
-- [ ] Chạy trong container và tái lập được khi cố định seed
+- [x] Báo cáo Weighted F-max theo từng Aspect và Final score trên validation (Cluster split), gọi rõ là validation score nội bộ
+- [x] Mỗi lần chạy lưu cấu hình và kết quả vào experiment log để so sánh các lần chạy
+- [x] So sánh các chính sách giữ ancestor của ticket 05 bằng Weighted F-max và chọn mặc định có số liệu; với mỗi chính sách lưu cả Weighted F-max và số lượng term bị loại do giới hạn 1.500 term (trong experiment log)
+- [x] Chạy trong container và tái lập được khi cố định seed
 
 ## Answer
 

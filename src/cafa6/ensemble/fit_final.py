@@ -18,9 +18,10 @@ from pathlib import Path
 
 import numpy as np
 
+from cafa6.data import ASPECTS
 from cafa6.training.mlp import MlpConfig
 
-from .evaluate import ASPECTS, Data, FoldSources, aspect_fmax
+from .evaluate import Data, FoldSources, aspect_fmax
 from .oof import DEFAULT_K
 from .predictor import MlpPredictor
 from .weights import select_weights

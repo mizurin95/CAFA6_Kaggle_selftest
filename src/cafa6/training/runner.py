@@ -16,7 +16,8 @@ import numpy as np
 import pandas as pd
 import torch
 
-from cafa6.data import GoGraph
+from cafa6.data import ASPECTS, GoGraph
+from cafa6.metric import AVERAGINGS
 from cafa6.experiments import append_record
 
 from . import vocab as V
@@ -24,8 +25,6 @@ from .mlp import MlpConfig, config_dict, fit, label_matrix, predict_probs
 from .monitor import TrainLog, clean
 from .scoring import score_aspect
 
-ASPECTS = ("MF", "BP", "CC")
-AVERAGINGS = ("macro", "micro")
 VALIDATION_KIND = "internal NK-style validation on Cluster split (known annotations empty); not the official score"
 REFERENCE_K = {"MF": 6000, "BP": 8000, "CC": 3000}  # candidate pool of the validation_fmax method
 
