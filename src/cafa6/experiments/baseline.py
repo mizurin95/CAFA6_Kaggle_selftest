@@ -19,14 +19,12 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
-from cafa6.data import GoGraph, build_label_sets, load_annotations
-from cafa6.metric import evaluate, load_ia
+from cafa6.data import ASPECTS, GoGraph, accession, build_label_sets, load_annotations
+from cafa6.metric import AVERAGINGS, evaluate, load_ia
 from cafa6.postprocess import PostprocessConfig, postprocess
 from cafa6.submission import FrequencyPriorPredictor
 
 VALIDATION_KIND = "internal NK-style validation on Cluster split (known annotations empty); not the official score"
-AVERAGINGS = ("macro", "micro")
-ASPECTS = ("MF", "BP", "CC")
 _NO_CAP = 10**9
 
 
@@ -44,11 +42,11 @@ class ExperimentConfig:
     shard_proteins: int = 2000
 
 
-def _default_factory(train_labels, seed, top_terms):
+def default_factory(train_labels, seed, top_terms):
     return FrequencyPriorPredictor(train_labels, seed, top_terms)
 
 
-def _predict_fold(predictor, proteins, graph, cfg: ExperimentConfig):
+def predict_fold(predictor, proteins, graph, cfg: ExperimentConfig):
     """Postprocessed predictions for `proteins` (score column) and the number of terms the cap removed."""
     pp = PostprocessConfig(max_terms=cfg.max_terms, ancestor_policy=cfg.ancestor_policy)
     no_cap = PostprocessConfig(max_terms=_NO_CAP)
@@ -66,7 +64,7 @@ def _predict_fold(predictor, proteins, graph, cfg: ExperimentConfig):
 
 def run_cross_validation(annotations: pd.DataFrame, label_sets: dict, folds: dict, graph: GoGraph,
                          ia: dict, config: ExperimentConfig | None = None,
-                         predictor_factory: Callable = _default_factory) -> dict:
+                         predictor_factory: Callable = default_factory) -> dict:
     """Leave-one-fold-out loop; returns a record (without git commit)."""
     cfg = config or ExperimentConfig()
     t0 = time.time()
@@ -78,7 +76,7 @@ def run_cross_validation(annotations: pd.DataFrame, label_sets: dict, folds: dic
         val = sorted(p for p in label_sets if folds.get(p) == k)
         train = {p: l for p, l in label_sets.items() if folds.get(p) is not None and folds[p] != k}
         predictor = predictor_factory(train, cfg.seed, cfg.prior_top_terms)
-        preds, dropped = _predict_fold(predictor, val, graph, cfg)
+        preds, dropped = predict_fold(predictor, val, graph, cfg)
         dropped_per_fold.append(int(dropped))
         truth = annotations[annotations["protein"].isin(set(val))]
         for avg in AVERAGINGS:
@@ -122,7 +120,7 @@ def append_record(path, record: dict) -> None:
         fh.write(json.dumps(record, sort_keys=True) + "\n")
 
 
-def _git_commit() -> str:
+def current_git_commit() -> str:
     try:
         return subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True,
                               check=True).stdout.strip()
@@ -133,7 +131,7 @@ def _git_commit() -> str:
 def load_folds(path) -> dict[str, int]:
     """folds.tsv (protein like sp|ACC|NAME, fold) -> {accession: fold}."""
     df = pd.read_csv(path, sep="\t", dtype={"protein": str, "fold": int})
-    acc = df["protein"].map(lambda h: h.split("|")[1] if h.count("|") >= 2 else h)
+    acc = df["protein"].map(accession)
     return dict(zip(acc, df["fold"]))
 
 
@@ -148,7 +146,7 @@ def run_experiment(data_dir, folds_path, log_path, config: ExperimentConfig | No
     folds = load_folds(folds_path)
     ia = load_ia(data_dir / "IA.tsv")
     rec = run_cross_validation(ann, labels, folds, graph, ia, cfg)
-    rec["git_commit"] = git_commit or _git_commit()
+    rec["git_commit"] = git_commit or current_git_commit()
     rec["label"] = label
     rec["folds_file"] = str(folds_path)
     rec["timestamp"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")

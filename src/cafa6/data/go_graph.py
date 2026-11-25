@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+ASPECTS = ("MF", "BP", "CC")  # the one definition; fixed order
 ASPECT_ROOTS = {"BP": "GO:0008150", "CC": "GO:0005575", "MF": "GO:0003674"}
 PROPAGATION_RELATIONS = frozenset({"is_a", "part_of"})
 _NAMESPACE_TO_ASPECT = {
@@ -71,6 +72,10 @@ class GoGraph:
     def aspect(self, term: str) -> str:
         """Aspect ('BP', 'CC' or 'MF') of a valid term; KeyError otherwise."""
         return self._aspects[term]
+
+    def parents(self, term: str) -> frozenset[str]:
+        """Direct propagation parents (is_a / part_of) of a valid term; KeyError otherwise."""
+        return self._parents[term]
 
     def ancestors(self, term: str) -> frozenset[str]:
         """All proper ancestors reachable via is_a / part_of (excludes the term)."""

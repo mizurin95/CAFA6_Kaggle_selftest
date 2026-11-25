@@ -10,7 +10,7 @@ Definition (Jiang et al. 2016, Genome Biol 17:184, supplement p.31, full evaluat
 for one Aspect and one Knowledge group, at Confidence threshold tau, with W(t) = IA(t),
   precision(tau) = mean over proteins with at least one prediction >= tau of
                    sum W(P_i(tau) & T_i) / sum W(P_i(tau))
-  recall(tau)    = mean over ALL proteins of the group (those with ground truth) of
+  recall(tau)    = mean over ALL proteins of the group (those with a Label set) of
                    sum W(P_i(tau) & T_i) / sum W(T_i)
   Weighted F-max = max over tau of 2 P R / (P + R).
 Final score = mean over the three Aspects per Knowledge group, then mean over NK, LK, PK.
@@ -41,7 +41,7 @@ Conventions (each one is a decision the caller can rely on):
 * No prediction above a threshold: precision at tau is averaged only over proteins that have a
   predicted term of positive IA after known removal.  If no protein of the group does, tau is
   skipped (precision undefined).  If that holds at every tau, the group's F-max is 0.0 (the group
-  has ground truth but nothing was predicted).  Ties between thresholds: the smallest tau wins.
+  has Annotations but nothing was predicted).  Ties between thresholds: the smallest tau wins.
 * Empty group (no evaluable protein): n_proteins = 0 and every statistic is NaN, never an error.
   Means in the Final score skip NaN entries (so an empty group does not pull the score to 0); the
   Final score is NaN only if every group is empty.
@@ -58,9 +58,9 @@ from typing import Mapping
 import numpy as np
 import pandas as pd
 
-from cafa6.data import GoGraph
+from cafa6.data import ASPECTS, GoGraph
 
-ASPECTS = ("MF", "BP", "CC")
+AVERAGINGS = ("macro", "micro")
 GROUPS = ("NK", "LK", "PK")
 DEFAULT_THRESHOLDS = np.arange(1, 101) / 100.0
 _CHUNK_ROWS = 300_000

@@ -28,9 +28,8 @@ from typing import Mapping
 import numpy as np
 import pandas as pd
 
-from cafa6.data import GoGraph
+from cafa6.data import ASPECTS, GoGraph
 
-ASPECTS = ("MF", "BP", "CC")
 MODES = ("random", "specific")
 _COLS = ["protein", "term", "aspect"]
 
