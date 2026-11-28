@@ -59,30 +59,30 @@ def main(argv=None) -> int:
     ap.add_argument("--label", default="")
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--git-commit", "--commit", dest="git_commit", default=None)
-    a = ap.parse_args(argv)
+    args = ap.parse_args(argv)
 
     t0 = time.time()
-    ds = load_dataset(a.data_dir, a.folds_file, a.emb_dir)
+    ds = load_dataset(args.data_dir, args.folds_file, args.emb_dir)
     print(f"dataset: {len(ds.ids)} proteins, dim {ds.x.shape[1]}, load {time.time() - t0:.0f}s", flush=True)
-    mlp = MlpConfig(hidden=a.hidden, epochs=a.epochs, seed=a.seed, log_every=a.log_every)
-    commit = a.git_commit or current_git_commit()
+    mlp = MlpConfig(hidden=args.hidden, epochs=args.epochs, seed=args.seed, log_every=args.log_every)
+    commit = args.git_commit or current_git_commit()
     sel_cache: dict = {}
     jobs = []  # (aspects, k)
-    if a.k:
-        kd = {kv.split("=")[0]: int(kv.split("=")[1]) for kv in a.k}
+    if args.k:
+        kd = {kv.split("=")[0]: int(kv.split("=")[1]) for kv in args.k}
         jobs.append((tuple(kd), kd))
-    for k in a.ks or []:
-        for asp in a.aspects:
+    for k in args.ks or []:
+        for asp in args.aspects:
             jobs.append(((asp,), k))
-    fl = "".join(map(str, a.folds))
-    for method in a.methods:
+    fl = "".join(map(str, args.folds))
+    for method in args.methods:
         for aspects, k in jobs:
             kk = "-".join(f"{x}{k[x]}" for x in aspects) if isinstance(k, dict) else f"K{k}"
-            run_id = f"{method}-{''.join(aspects)}-{kk}-f{fl}-s{a.seed}" + (f"-{a.label}" if a.label else "")
-            cfg = RunConfig(method=method, k=k, folds=tuple(a.folds), aspects=aspects, mlp=mlp,
-                            subset_size=a.subset_size, device=a.device)
-            rec = run_cross_validation(ds, cfg, run_id, a.log_root, a.label, sel_cache)
-            finish(rec, a.runs_log, commit)
+            run_id = f"{method}-{''.join(aspects)}-{kk}-f{fl}-s{args.seed}" + (f"-{args.label}" if args.label else "")
+            cfg = RunConfig(method=method, k=k, folds=tuple(args.folds), aspects=aspects, mlp=mlp,
+                            subset_size=args.subset_size, device=args.device)
+            rec = run_cross_validation(ds, cfg, run_id, args.log_root, args.label, sel_cache)
+            finish(rec, args.runs_log, commit)
             print(run_id, {avg: {k_: round(v, 4) for k_, v in rec["results"][avg]["fmax"].items()}
                            for avg in rec["results"]}, f"{rec['runtime_seconds']:.0f}s", flush=True)
     print(json.dumps({"total_seconds": time.time() - t0}))

@@ -56,10 +56,10 @@ def pooled_weights(sources, data_dir="Data", folds_file="artifacts/split/folds.t
         srcs.append(FoldSources(data, k, sources, sub))
     truth = data.ann[data.ann["protein"].isin(subsets)]
     out = {}
-    for a in ASPECTS:
-        def score(w, a=a):
-            return aspect_fmax(pd.concat([s.blended(a, w) for s in srcs], ignore_index=True), truth, data, a)
-        out[a] = select_weights(score, list(sources)).to_dict()
+    for aspect in ASPECTS:
+        def fmax_of(w, aspect=aspect):
+            return aspect_fmax(pd.concat([s.blended(aspect, w) for s in srcs], ignore_index=True), truth, data, aspect)
+        out[aspect] = select_weights(fmax_of, list(sources)).to_dict()
     return out
 
 
@@ -75,12 +75,12 @@ def main(argv=None) -> int:
     w.add_argument("--sources", nargs="+", required=True)
     w.add_argument("--out-dir", default="artifacts/ensemble")
     w.add_argument("--per-fold", type=int, default=1000)
-    a = ap.parse_args(argv)
-    if a.cmd == "mlp":
-        print(train_mlp(a.emb_dir, a.name, a.out_dir, seed=a.seed))
+    args = ap.parse_args(argv)
+    if args.cmd == "mlp":
+        print(train_mlp(args.emb_dir, args.name, args.out_dir, seed=args.seed))
     else:
-        wts = pooled_weights(a.sources, per_fold=a.per_fold)
-        path = Path(a.out_dir) / f"weights_{'+'.join(a.sources)}.json"
+        wts = pooled_weights(args.sources, per_fold=args.per_fold)
+        path = Path(args.out_dir) / f"weights_{'+'.join(args.sources)}.json"
         path.write_text(json.dumps(wts, indent=1, sort_keys=True))
         print(json.dumps(wts, sort_keys=True))
     print("peak_rss_GiB", round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20, 2))

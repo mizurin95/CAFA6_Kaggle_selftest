@@ -141,14 +141,14 @@ def main(argv=None) -> int:
     ap.add_argument("--log-root", default="artifacts/training")
     ap.add_argument("--runs-log", default="artifacts/experiments/runs.jsonl")
     ap.add_argument("--folds", nargs="+", type=int, default=[0, 1, 2, 3, 4])
-    ap.add_argument("--k", nargs="+", default=[f"{a}={v}" for a, v in DEFAULT_K.items()])
+    ap.add_argument("--k", nargs="+", default=[f"{aspect}={v}" for aspect, v in DEFAULT_K.items()])
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--git-commit", default=None)
-    a = ap.parse_args(argv)
-    k = {x.split("=")[0]: int(x.split("=")[1]) for x in a.k}
-    rec = build_oof(a.emb_dir, a.name, a.out_root, a.data_dir, a.folds_file, a.log_root, a.runs_log, k,
-                    tuple(a.folds), a.seed, a.device, a.git_commit)
+    args = ap.parse_args(argv)
+    k = {x.split("=")[0]: int(x.split("=")[1]) for x in args.k}
+    rec = build_oof(args.emb_dir, args.name, args.out_root, args.data_dir, args.folds_file, args.log_root, args.runs_log, k,
+                    tuple(args.folds), args.seed, args.device, args.git_commit)
     print(json.dumps({k_: rec[k_] for k_ in ("runtime_seconds", "peak_ram_gib", "peak_vram_gib")}))
     return 0
 

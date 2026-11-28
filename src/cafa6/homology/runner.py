@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from cafa6.data import ASPECTS, GoGraph, build_label_sets, iter_fasta, load_annotations
+from cafa6.data import ASPECTS, GoGraph, build_label_sets, load_annotations
 from cafa6.experiments import ExperimentConfig, append_record
 from cafa6.experiments.baseline import current_git_commit, load_folds, predict_fold
 from cafa6.metric import AVERAGINGS, evaluate, load_ia
@@ -51,11 +51,6 @@ class HomologyConfig:
                                 round_decimals=self.round_decimals, shard_proteins=self.shard_proteins)
 
 
-def read_fasta(path) -> dict[str, str]:
-    """accession -> sequence (UniProt sp|ACC|NAME headers use ACC)."""
-    return dict(iter_fasta(path))
-
-
 def _bin_of(best: pd.Series, proteins) -> dict[str, list[str]]:
     out = {n: [] for n in BIN_NAMES}
     for p in proteins:
@@ -69,7 +64,7 @@ def _bin_of(best: pd.Series, proteins) -> dict[str, list[str]]:
 
 def _score(preds, truth, ia, graph, averaging):
     res = evaluate(preds, truth, pd.DataFrame({"protein": [], "term": []}), ia, graph, averaging=averaging)
-    return {a: res.groups[("NK", a)].fmax for a in ASPECTS}, res.knowledge["NK"]
+    return {aspect: res.groups[("NK", aspect)].fmax for aspect in ASPECTS}, res.knowledge["NK"]
 
 
 def _mean(v):
@@ -85,24 +80,24 @@ def run_homology(annotations, label_sets, folds, sequences, graph, ia, config: H
     all_folds = sorted(set(folds.values()))
     fold_ids = list(all_folds if fold_ids is None else fold_ids)
     aggs = list(cfg.aggregations)
-    per = {a: {m: [] for m in AVERAGINGS} for a in aggs}
-    per_bins = {a: {m: [] for m in AVERAGINGS} for a in aggs}
+    per = {agg: {m: [] for m in AVERAGINGS} for agg in aggs}
+    per_bins = {agg: {m: [] for m in AVERAGINGS} for agg in aggs}
     diamond, coverage, best_hist = [], [], []
     t0 = time.time()
     for k in fold_ids:
         val = sorted(p for p in label_sets if folds.get(p) == k)
-        train = {p: l for p, l in label_sets.items() if folds.get(p) is not None and folds[p] != k}
-        base = HomologyPredictor(sequences, train, Path(workdir) / f"fold{k}", threads=cfg.threads,
+        train_labels = {p: l for p, l in label_sets.items() if folds.get(p) is not None and folds[p] != k}
+        base = HomologyPredictor(sequences, train_labels, Path(workdir) / f"fold{k}", threads=cfg.threads,
                                  sensitivity=cfg.sensitivity, evalue=cfg.evalue, max_targets=cfg.max_targets,
                                  block_size=cfg.block_size, index_chunks=cfg.index_chunks)
         hits = base.search(val)
         s = base.searcher.stats
-        diamond.append({"fold": int(k), "database_proteins": len(train), "queries": len(val), **s,
+        diamond.append({"fold": int(k), "database_proteins": len(train_labels), "queries": len(val), **s,
                         "hit_rows": int(len(hits))})
         if hits_dir:
             Path(hits_dir).mkdir(parents=True, exist_ok=True)
             hits.to_csv(Path(hits_dir) / f"hits_fold{k}.tsv.gz", sep="\t", index=False)
-        assert set(hits["subject"]) <= set(train) and not set(hits["subject"]) & set(val)
+        assert set(hits["subject"]) <= set(train_labels) and not set(hits["subject"]) & set(val)
         best = hits.groupby("query")["pident"].max() if len(hits) else pd.Series(dtype=float)
         coverage.append({"fold": int(k), "n_proteins": len(val), "with_hit": int(best.notna().sum()),
                          "fraction_with_hit": float(len(best) / len(val))})
@@ -110,7 +105,7 @@ def run_homology(annotations, label_sets, folds, sequences, graph, ia, config: H
         truth = annotations[annotations["protein"].isin(set(val))]
         groups = _bin_of(best, val)
         for agg in aggs:
-            pred = HomologyPredictor(sequences, train, hits=hits, aggregation=agg)
+            pred = HomologyPredictor(sequences, train_labels, hits=hits, aggregation=agg)
             preds, dropped = predict_fold(pred, val, graph, ecfg)
             for m in AVERAGINGS:
                 f, nk = _score(preds, truth, ia, graph, m)
@@ -124,7 +119,7 @@ def run_homology(annotations, label_sets, folds, sequences, graph, ia, config: H
                         ps = set(prots)
                         bt = truth[truth["protein"].isin(ps)]
                         bp = preds[preds["protein"].isin(ps)]
-                        bf, bnk = _score(bp, bt, ia, graph, m) if len(bp) else ({a: 0.0 for a in ASPECTS}, 0.0)
+                        bf, bnk = _score(bp, bt, ia, graph, m) if len(bp) else ({aspect: 0.0 for aspect in ASPECTS}, 0.0)
                         row[name] = {"n_proteins": len(prots), "fmax": bf, "nk_mean": bnk}
                     per_bins[agg][m].append({"fold": int(k), "bins": row})
             del preds
@@ -134,9 +129,9 @@ def run_homology(annotations, label_sets, folds, sequences, graph, ia, config: H
         results = {}
         for m in AVERAGINGS:
             fr = per[agg][m]
-            fmax = {a: _mean([f["fmax"][a] for f in fr]) for a in ASPECTS}
-            std = {a: (float(np.nanstd([f["fmax"][a] for f in fr], ddof=1)) if len(fr) > 1 else float("nan"))
-                   for a in ASPECTS}
+            fmax = {aspect: _mean([f["fmax"][aspect] for f in fr]) for aspect in ASPECTS}
+            std = {aspect: (float(np.nanstd([f["fmax"][aspect] for f in fr], ddof=1)) if len(fr) > 1 else float("nan"))
+                   for aspect in ASPECTS}
             results[m] = {"fmax": fmax, "fmax_std_over_folds": std, "nk_mean": _mean([f["nk_mean"] for f in fr]),
                           "per_fold": fr}
         bin_summary = {}
@@ -144,8 +139,8 @@ def run_homology(annotations, label_sets, folds, sequences, graph, ia, config: H
             names = {n for r in per_bins[agg][m] for n in r["bins"]}
             bin_summary[m] = {n: {
                 "n_proteins": int(sum(r["bins"][n]["n_proteins"] for r in per_bins[agg][m] if n in r["bins"])),
-                "fmax": {a: _mean([r["bins"][n]["fmax"][a] for r in per_bins[agg][m] if n in r["bins"]])
-                         for a in ASPECTS}} for n in names}
+                "fmax": {aspect: _mean([r["bins"][n]["fmax"][aspect] for r in per_bins[agg][m] if n in r["bins"]])
+                         for aspect in ASPECTS}} for n in names}
         records.append({
             "kind": "homology-diamond", "config": {**asdict(cfg), "aggregation": agg},
             "seed": 0, "fold_scheme": {"n_folds": len(all_folds), "folds_run": fold_ids,
@@ -194,11 +189,11 @@ def main(argv=None) -> int:
     ap.add_argument("--git-commit", default=None)
     ap.add_argument("--label", default="")
     ap.add_argument("--no-bins", action="store_true")
-    a = ap.parse_args(argv)
-    cfg = HomologyConfig(sensitivity=a.sensitivity, evalue=a.evalue, max_targets=a.max_targets,
-                         threads=a.threads, aggregations=tuple(a.aggregations))
-    recs = run_experiment(a.data_dir, a.folds, a.log, cfg, a.fold_ids, a.workdir, a.hits_dir, a.git_commit,
-                          a.label, not a.no_bins)
+    args = ap.parse_args(argv)
+    cfg = HomologyConfig(sensitivity=args.sensitivity, evalue=args.evalue, max_targets=args.max_targets,
+                         threads=args.threads, aggregations=tuple(args.aggregations))
+    recs = run_experiment(args.data_dir, args.folds, args.log, cfg, args.fold_ids, args.workdir, args.hits_dir, args.git_commit,
+                          args.label, not args.no_bins)
     for r in recs:
         print(r["config"]["aggregation"], json.dumps(r["coverage"]), json.dumps(r["diamond"]))
         for m, res in r["results"].items():

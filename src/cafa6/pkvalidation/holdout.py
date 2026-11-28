@@ -6,7 +6,7 @@ has Annotations receives new ones" by hiding part of the Annotations of proteins
 
 PK-like: for a protein annotated in all three Aspects, in each Aspect hide some of its most
 specific ("leaf") Annotations -- those that are not an ancestor of another Annotation of the same
-protein and Aspect.  The rest stay as known annotations (at least one per Aspect, so the protein
+protein and Aspect.  The rest stay as Known annotations (at least one per Aspect, so the protein
 stays PK).  Hiding only leaves guarantees the hidden term is genuinely new: it is not implied
 (by Label propagation) by anything still known.  Aspects with a single Annotation cannot be split
 and have no new truth; the protein is not scored in that Aspect.
@@ -84,18 +84,18 @@ def make_pk_holdout(annotations: pd.DataFrame, proteins, graph: GoGraph, ia: Map
     rng = np.random.default_rng(seed)
     known_rows, hidden_rows = [], []
     for protein, g in sub.groupby("protein", sort=True):
-        by_aspect = {a: sorted(set(g.loc[g["aspect"] == a, "term"])) for a in ASPECTS}
+        by_aspect = {aspect: sorted(set(g.loc[g["aspect"] == aspect, "term"])) for aspect in ASPECTS}
         if any(len(v) == 0 for v in by_aspect.values()):
             continue  # not PK-eligible
-        for a in ASPECTS:  # fixed order, so the rng stream is deterministic
-            terms = by_aspect[a]
+        for aspect in ASPECTS:  # fixed order, so the rng stream is deterministic
+            terms = by_aspect[aspect]
             hidden: set[str] = set()
             if len(terms) >= 2:
                 leaves = _leaves(terms, graph)
                 n_hide = min(max(1, round(fraction * len(leaves))), len(leaves), len(terms) - 1)
                 hidden = set(_pick(leaves, n_hide, mode, ia, rng))
             for t in terms:
-                (hidden_rows if t in hidden else known_rows).append((protein, t, a))
+                (hidden_rows if t in hidden else known_rows).append((protein, t, aspect))
     return Holdout(pd.DataFrame(known_rows, columns=_COLS), pd.DataFrame(hidden_rows, columns=_COLS))
 
 

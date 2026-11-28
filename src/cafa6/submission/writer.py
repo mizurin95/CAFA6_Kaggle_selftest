@@ -74,7 +74,7 @@ class FrequencyPriorPredictor:
         })
 
 
-def _finalize(df: pd.DataFrame) -> pd.DataFrame:
+def _round_and_drop_zero(df: pd.DataFrame) -> pd.DataFrame:
     """Round after propagation (rounding is monotone, so parent >= child survives); drop zeros.
 
     A dropped row is never an ancestor of a kept row: its ancestors have Confidence >= its own.
@@ -111,7 +111,7 @@ def write_submission(
     if predictor is None:
         labels = build_label_sets(load_annotations(data_dir / "Train" / "train_terms.tsv"), graph)
         predictor = FrequencyPriorPredictor(labels, cfg.seed, cfg.prior_top_terms)
-    pp = PostprocessConfig(max_terms=cfg.max_terms, ancestor_policy=cfg.ancestor_policy)
+    post_cfg = PostprocessConfig(max_terms=cfg.max_terms, ancestor_policy=cfg.ancestor_policy)
 
     tmp = output.with_name(output.name + ".tmp")
     rows = proteins_written = 0
@@ -122,7 +122,7 @@ def write_submission(
             raw = raw[raw["protein"].isin(set(shard))]
             if raw.empty:
                 continue
-            done = _finalize(postprocess(raw, graph, pp))
+            done = _round_and_drop_zero(postprocess(raw, graph, post_cfg))
             if done.empty:
                 continue
             lines = done["protein"] + "\t" + done["term"] + "\t" + _format(done["confidence"].to_numpy())

@@ -22,11 +22,10 @@ import pandas as pd
 from cafa6.data import ASPECTS, GoGraph, build_label_sets, load_annotations
 from cafa6.experiments import ExperimentConfig, append_record
 from cafa6.experiments.baseline import default_factory, predict_fold, load_folds
-from cafa6.metric import AVERAGINGS, evaluate, load_ia
+from cafa6.metric import AVERAGINGS, GROUPS, evaluate, load_ia
 
 from .holdout import assert_no_leak, make_lk_holdout, make_pk_holdout
 
-GROUPS = ("NK", "LK", "PK")
 VALIDATION_KIND = (
     "approximate simulation by holding out Annotations of Train proteins (PK-like / LK-like) "
     "plus NK-style on the Cluster split; NOT the official PK score and not the official Final score"
@@ -76,8 +75,8 @@ def run_pk_validation(annotations: pd.DataFrame, label_sets: dict, folds: dict, 
     per_fold = {avg: [] for avg in AVERAGINGS}
     for k in fold_ids:
         val = sorted(p for p in label_sets if folds.get(p) == k)
-        train = {p: l for p, l in label_sets.items() if folds.get(p) is not None and folds[p] != k}
-        predictor = predictor_factory(train, cfg.seed, cfg.prior_top_terms)
+        train_labels = {p: l for p, l in label_sets.items() if folds.get(p) is not None and folds[p] != k}
+        predictor = predictor_factory(train_labels, cfg.seed, cfg.prior_top_terms)
 
         def predict(proteins):
             return predict_fold(predictor, list(proteins), graph, ecfg)[0]
@@ -91,22 +90,22 @@ def run_pk_validation(annotations: pd.DataFrame, label_sets: dict, folds: dict, 
                     "fmax": g.fmax, "n_proteins": g.n_proteins}
 
         pk = make_pk_holdout(annotations, val, graph, ia, cfg.mode, cfg.fraction, cfg.holdout_seed + k)
-        assert_no_leak(train, pk)
+        assert_no_leak(train_labels, pk)
         if len(pk.proteins):
             res = _score(predict, pk.proteins, pk.truth(), pk.known, ia, graph)
-            for a in ASPECTS:
-                put(res, "PK", a)
-        for a in ASPECTS:
-            lk = make_lk_holdout(annotations, val, a)
-            assert_no_leak(train, lk)
+            for aspect in ASPECTS:
+                put(res, "PK", aspect)
+        for aspect in ASPECTS:
+            lk = make_lk_holdout(annotations, val, aspect)
+            assert_no_leak(train_labels, lk)
             if len(lk.proteins):
                 res = _score(predict, lk.proteins, lk.hidden, lk.known, ia, graph)
-                put(res, "LK", a)
+                put(res, "LK", aspect)
         if cfg.include_nk:
             truth = annotations[annotations["protein"].isin(set(val))]
             res = _score(predict, val, truth, empty, ia, graph)
-            for a in ASPECTS:
-                put(res, "NK", a)
+            for aspect in ASPECTS:
+                put(res, "NK", aspect)
         for avg in AVERAGINGS:
             per_fold[avg].append(rec[avg])
 
@@ -117,12 +116,12 @@ def run_pk_validation(annotations: pd.DataFrame, label_sets: dict, folds: dict, 
             if not any(group in f for f in per_fold[avg]):
                 continue
             fmax, std, n = {}, {}, {}
-            for a in ASPECTS:
-                v = np.array([f[group][a]["fmax"] for f in per_fold[avg] if group in f], dtype=float)
-                cnt = [f[group][a]["n_proteins"] for f in per_fold[avg] if group in f]
-                fmax[a] = float(np.nanmean(v)) if len(v) and not np.isnan(v).all() else float("nan")
-                std[a] = float(np.nanstd(v, ddof=1)) if (~np.isnan(v)).sum() > 1 else float("nan")
-                n[a] = int(sum(cnt))
+            for aspect in ASPECTS:
+                v = np.array([f[group][aspect]["fmax"] for f in per_fold[avg] if group in f], dtype=float)
+                cnt = [f[group][aspect]["n_proteins"] for f in per_fold[avg] if group in f]
+                fmax[aspect] = float(np.nanmean(v)) if len(v) and not np.isnan(v).all() else float("nan")
+                std[aspect] = float(np.nanstd(v, ddof=1)) if (~np.isnan(v)).sum() > 1 else float("nan")
+                n[aspect] = int(sum(cnt))
             vals = [x for x in fmax.values() if not np.isnan(x)]
             results[avg][group] = {"fmax": fmax, "fmax_std_over_folds": std,
                                    "n_proteins_total": n,
@@ -171,9 +170,9 @@ def main(argv=None) -> int:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--git-commit", default=None)
     ap.add_argument("--label", default="")
-    a = ap.parse_args(argv)
-    cfg = PKValidationConfig(mode=a.mode, fraction=a.fraction, include_nk=not a.no_nk, seed=a.seed)
-    rec = run_experiment(a.data_dir, a.folds, a.log, cfg, a.git_commit, a.label)
+    args = ap.parse_args(argv)
+    cfg = PKValidationConfig(mode=args.mode, fraction=args.fraction, include_nk=not args.no_nk, seed=args.seed)
+    rec = run_experiment(args.data_dir, args.folds, args.log, cfg, args.git_commit, args.label)
     print(json.dumps({"runtime_seconds": rec["runtime_seconds"], "config": rec["config"]}))
     for avg, r in rec["results"].items():
         for g in GROUPS:

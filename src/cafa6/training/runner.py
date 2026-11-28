@@ -42,17 +42,17 @@ class Dataset:
 
     def __post_init__(self):
         if not self.aspect_terms:
-            self.aspect_terms = {a: frozenset(t for t in self.graph.terms if self.graph.aspect(t) == a)
-                                 for a in ASPECTS}
+            self.aspect_terms = {aspect: frozenset(t for t in self.graph.terms if self.graph.aspect(t) == aspect)
+                                 for aspect in ASPECTS}
 
 
 def split_for_fold(fold: np.ndarray, val_fold: int, exclude_folds=()) -> tuple[np.ndarray, np.ndarray]:
     """(train_idx, val_idx): train = every fold except `val_fold` and `exclude_folds`."""
     excl = {val_fold, *exclude_folds}
-    train = np.flatnonzero(~np.isin(fold, list(excl)))
+    train_idx = np.flatnonzero(~np.isin(fold, list(excl)))
     val = np.flatnonzero(fold == val_fold)
-    assert not set(train) & set(val)
-    return train, val
+    assert not set(train_idx) & set(val)
+    return train_idx, val
 
 
 def fixed_subset(val_idx: np.ndarray, size: int, seed: int) -> np.ndarray:
@@ -184,14 +184,14 @@ def run_cross_validation(ds: Dataset, cfg: RunConfig, run_id: str, log_root, lab
         results = {}
         for avg in AVERAGINGS:
             fm, sd_ = {}, {}
-            for a in cfg.aspects:
-                v = np.array([f["fmax"][a] for f in per_fold[avg]], dtype=float)
-                fm[a] = float(v.mean())
-                sd_[a] = float(v.std(ddof=1)) if len(v) > 1 else float("nan")
+            for aspect in cfg.aspects:
+                v = np.array([f["fmax"][aspect] for f in per_fold[avg]], dtype=float)
+                fm[aspect] = float(v.mean())
+                sd_[aspect] = float(v.std(ddof=1)) if len(v) > 1 else float("nan")
             results[avg] = {"fmax": fm, "fmax_std_over_folds": sd_,
                             "nk_mean": float(np.mean(list(fm.values()))), "per_fold": per_fold[avg]}
         runtime = time.time() - t0
-        log.write("end", None, results={a: results[a]["fmax"] for a in AVERAGINGS}, runtime_seconds=runtime)
+        log.write("end", None, results={avg: results[avg]["fmax"] for avg in AVERAGINGS}, runtime_seconds=runtime)
     return {
         "kind": "embedding-mlp", "run_id": run_id, "label": label, "seed": cfg.seed,
         "config": {"method": cfg.method, "k": cfg.k, "folds": list(cfg.folds), "aspects": list(cfg.aspects),
