@@ -36,7 +36,7 @@ BIN_NAMES = ["no_hit", "<30", "30-40", "40-50", ">=50"]
 class HomologyConfig:
     max_terms: int = 1500
     ancestor_policy: str = "keep_ancestors"
-    round_decimals: int = 3
+    significant_figures: int = 3
     shard_proteins: int = 5000
     sensitivity: str = "--sensitive"
     evalue: float = 1e-3
@@ -48,7 +48,7 @@ class HomologyConfig:
 
     def experiment_config(self) -> ExperimentConfig:
         return ExperimentConfig(max_terms=self.max_terms, ancestor_policy=self.ancestor_policy,
-                                round_decimals=self.round_decimals, shard_proteins=self.shard_proteins)
+                                significant_figures=self.significant_figures, shard_proteins=self.shard_proteins)
 
 
 def _bin_of(best: pd.Series, proteins) -> dict[str, list[str]]:

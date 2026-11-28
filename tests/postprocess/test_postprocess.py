@@ -183,9 +183,43 @@ def test_to_metric_frame_propagates_caps_rounds_and_renames_to_score():
     from cafa6.postprocess import to_metric_frame
 
     raw = preds([("p", D, 0.8004), ("p", E, 0.0004)])
-    frame, dropped = to_metric_frame(raw, GRAPH, max_terms=1500, round_decimals=3)
+    frame, dropped = to_metric_frame(raw, GRAPH, max_terms=1500, significant_figures=3)
     assert "confidence" not in frame and as_dict(frame.rename(columns={"score": "confidence"}), "p") == {
-        D: 0.8, C: 0.8, A: 0.8, B: 0.8, ROOT: 0.8}  # E rounds to 0 and is dropped
+        D: 0.8, C: 0.8, A: 0.8, B: 0.8, ROOT: 0.8, E: 0.0004}  # 3 significant figures, no floor
     assert dropped == 0
     capped, dropped = to_metric_frame(raw, GRAPH, max_terms=2)
     assert dropped > 0 and len(capped) <= 2
+
+
+@pytest.mark.parametrize("raw, expected", [
+    (0.12449, 0.124), (0.0123456, 0.0123), (0.000123456, 0.000123), (0.0004, 0.0004),
+    (0.00099996, 0.001), (0.9996, 1.0), (1.0, 1.0), (0.5, 0.5), (3.14159e-9, 3.14e-9),
+])
+def test_round_significant_keeps_three_significant_figures(raw, expected):
+    from cafa6.postprocess import round_significant
+
+    assert round_significant(np.array([raw]), 3)[0] == expected
+
+
+def test_round_significant_is_monotone_and_never_zero():
+    from cafa6.postprocess import round_significant
+
+    x = np.sort(np.random.default_rng(0).random(200_000) ** np.random.default_rng(1).integers(1, 40, 200_000))
+    x = x[x > 0]
+    r = round_significant(x, 3)
+    assert (np.diff(r) >= 0).all() and (r > 0).all() and (r <= 1).all()
+
+
+def test_format_plain_matches_round_significant_and_never_uses_exponents():
+    from decimal import Decimal
+
+    from cafa6.postprocess import format_plain, round_significant
+
+    rng = np.random.default_rng(3)
+    x = np.concatenate([rng.random(20_000) ** rng.integers(1, 40, 20_000), [1.0, 0.001, 0.01, 0.1, 0.0999996, 1e-300]])
+    x = x[x > 0]
+    text, rounded = format_plain(x, 3), round_significant(x, 3)
+    for t, r, raw in zip(text.tolist(), rounded.tolist(), x.tolist()):
+        assert "e" not in t and "E" not in t and float(t) == r and 0 < r <= 1
+        assert len(Decimal(t).normalize().as_tuple().digits) <= 3
+        assert float(f"{raw:.2e}") == r

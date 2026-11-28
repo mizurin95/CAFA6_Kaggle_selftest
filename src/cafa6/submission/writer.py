@@ -1,4 +1,4 @@
-"""Submission writer: predictor output -> Prediction propagation + 1500-term cap -> rounded file."""
+"""Submission writer: predictor output -> Prediction propagation + 1500-term cap -> file with Confidence at 3 significant figures."""
 from __future__ import annotations
 
 import os
@@ -10,9 +10,9 @@ import numpy as np
 import pandas as pd
 
 from cafa6.data import GoGraph, build_label_sets, load_annotations, load_train_protein_ids
-from cafa6.postprocess import PostprocessConfig, postprocess
+from cafa6.postprocess import PostprocessConfig, format_plain, postprocess
 
-CONFIDENCE_DECIMALS = 3  # rows rounding to 0 are dropped, so the smallest written Confidence is 0.001
+SIGNIFICANT_FIGURES = 3  # competition rule; no floor, so no Confidence is ever rounded to 0
 
 
 @dataclass(frozen=True)
@@ -74,22 +74,6 @@ class FrequencyPriorPredictor:
         })
 
 
-def _round_and_drop_zero(df: pd.DataFrame) -> pd.DataFrame:
-    """Round after propagation (rounding is monotone, so parent >= child survives); drop zeros.
-
-    A dropped row is never an ancestor of a kept row: its ancestors have Confidence >= its own.
-    """
-    conf = np.round(df["confidence"].to_numpy(np.float64), CONFIDENCE_DECIMALS)
-    out = df.assign(confidence=conf)
-    return out[conf > 0]
-
-
-def _format(conf: np.ndarray) -> np.ndarray:
-    uniq, inv = np.unique(conf, return_inverse=True)
-    text = [f"{u:.{CONFIDENCE_DECIMALS}f}".rstrip("0").rstrip(".") for u in uniq]
-    return np.asarray(text, dtype=object)[inv]
-
-
 def write_submission(
     data_dir: str | Path,
     output: str | Path,
@@ -122,10 +106,10 @@ def write_submission(
             raw = raw[raw["protein"].isin(set(shard))]
             if raw.empty:
                 continue
-            done = _round_and_drop_zero(postprocess(raw, graph, post_cfg))
+            done = postprocess(raw, graph, post_cfg)  # rounding comes after propagation: it is monotone, so parent >= child survives
             if done.empty:
                 continue
-            lines = done["protein"] + "\t" + done["term"] + "\t" + _format(done["confidence"].to_numpy())
+            lines = done["protein"] + "\t" + done["term"] + "\t" + format_plain(done["confidence"].to_numpy(np.float64), SIGNIFICANT_FIGURES)
             fh.write("\n".join(lines.tolist()) + "\n")
             rows += len(done)
             proteins_written += done["protein"].nunique()

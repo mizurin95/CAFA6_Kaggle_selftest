@@ -155,7 +155,7 @@ def test_rounding_dropping_and_filtering(data_dir, graph, test_ids, tmp_path):
     rows = [
         ("TE000", "GO:0000003", 0.12449),
         ("TE000", "GO:0000004", 1.0),        # ancestors inherit 1.0
-        ("TE001", "GO:0000011", 0.0004),     # rounds to 0 -> the protein ends with no lines
+        ("TE001", "GO:0000011", 0.0004),     # small but not zero: kept (no floor)
         ("TE002", "GO:0000011", 0.5),
         ("TE002", "GO:9999999", 0.9),        # invalid GO term
         ("NOT_IN_TEST", "GO:0000011", 0.9),  # protein outside the Test superset
@@ -164,8 +164,9 @@ def test_rounding_dropping_and_filtering(data_dir, graph, test_ids, tmp_path):
     got = {(p, t): c for p, t, c in parse(out)}
     assert got[("TE000", "GO:0000003")] == "1"
     assert got[("TE000", "GO:0000004")] == "1"
+    assert got[("TE001", "GO:0000011")] == "0.0004"
     assert got[("TE002", "GO:0000011")] == "0.5"
-    assert {p for p, _ in got} == {"TE000", "TE002"}
+    assert {p for p, _ in got} == {"TE000", "TE001", "TE002"}
     assert ("TE002", "GO:9999999") not in got
     assert validate_submission(out, graph, test_ids) == []
 
@@ -178,12 +179,36 @@ def test_rounding_keeps_parent_at_least_child(data_dir, tmp_path):
     assert got["GO:0000003"] == 0.124 and got["GO:0000001"] == 0.124 and got[BP_ROOT] == 0.2
 
 
-def test_sub_resolution_child_is_dropped_but_parent_kept(data_dir, tmp_path):
+@pytest.mark.parametrize("raw, text", [
+    (0.12449, "0.124"), (0.0123456, "0.0123"), (0.000123456, "0.000123"), (0.0004, "0.0004"),
+    (0.00099996, "0.001"), (0.9996, "1"), (0.9994, "0.999"), (0.5, "0.5"), (0.1, "0.1"),
+    (1e-7, "0.0000001"), (1.23e-9, "0.00000000123"), (1.0, "1"),
+])
+def test_writer_rounds_to_three_significant_figures_in_plain_decimals(data_dir, tmp_path, raw, text):
     out = tmp_path / "s.tsv"
-    rows = [("TE000", "GO:0000003", 0.0004), ("TE000", "GO:0000002", 0.3)]
+    write_submission(data_dir, out, SubmissionConfig(),
+                     predictor=FixedPredictor([("TE000", "GO:0000011", raw)]))
+    assert {t: c for _, t, c in parse(out)}["GO:0000011"] == text
+
+
+def test_tiny_values_survive_rounding_and_propagation_stays_monotone(data_dir, graph, test_ids, tmp_path):
+    out = tmp_path / "s.tsv"
+    rows = [("TE000", "GO:0000003", 0.0004), ("TE000", "GO:0000002", 0.3),
+            ("TE000", "GO:0000004", 0.000123456), ("TE001", "GO:0000003", 0.99951),
+            ("TE001", "GO:0000001", 0.000999), ("TE002", "GO:0000012", 1.23456e-6)]
     write_submission(data_dir, out, SubmissionConfig(), predictor=FixedPredictor(rows))
-    got = {t: c for _, t, c in parse(out)}
-    assert got == {"GO:0000002": "0.3", BP_ROOT: "0.3"}
+    per = defaultdict(dict)
+    for p, t, c in parse(out):
+        assert 0 < Decimal(c) <= 1
+        per[p][t] = Decimal(c)
+    assert per["TE000"]["GO:0000004"] == Decimal("0.000123") and per["TE000"]["GO:0000003"] == Decimal("0.0004")
+    assert per["TE001"]["GO:0000003"] == 1 and per["TE001"]["GO:0000001"] == 1
+    assert per["TE002"]["GO:0000012"] == Decimal("0.00000123")
+    for conf in per.values():
+        for t, c in conf.items():
+            for anc in graph.ancestors(t):
+                assert conf[anc] >= c
+    assert validate_submission(out, graph, test_ids, check_parent_confidence=True) == []
 
 
 # ---- validator on hand-written files ------------------------------------------------------
@@ -199,6 +224,18 @@ def test_validator_accepts_unsorted_and_text_rows(graph, test_ids, tmp_path):
         'TE000\tText\t0.9\tsome free text, with "quotes"',
     ])
     assert validate_submission(f, graph, test_ids) == []
+
+
+@pytest.mark.parametrize("conf", ["0.0123", "0.0004", "0.000123", "0.00000123", "0.999", "1", "1.0", "0.5", "0.10", ".5"])
+def test_validator_accepts_plain_decimals_with_at_most_three_significant_figures(graph, test_ids, tmp_path, conf):
+    f = write(tmp_path / "ok.tsv", [f"TE000\tGO:0000001\t{conf}"])
+    assert validate_submission(f, graph, test_ids) == []
+
+
+@pytest.mark.parametrize("conf", ["0.01234", "0.9996", "0.00012345", "1.00001", "0.0", "0.000", "1e-4", "1.23E-4"])
+def test_validator_rejects_more_than_three_significant_figures_zero_and_exponents(graph, test_ids, tmp_path, conf):
+    f = write(tmp_path / "bad.tsv", ["TE005\tGO:0000001\t0.5", f"TE000\tGO:0000001\t{conf}"])
+    assert validate_submission(f, graph, test_ids)
 
 
 @pytest.mark.parametrize("line", [
