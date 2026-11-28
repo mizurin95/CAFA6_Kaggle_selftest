@@ -145,7 +145,7 @@ def raw_ensemble(src: FoldSources, weights: dict) -> pd.DataFrame:
 
 
 def postprocess_fold(raw: pd.DataFrame, graph, ids, max_terms=1500, policy="keep_ancestors", shard=2000):
-    """Prediction propagation + cap (+ 3-decimal rounding) exactly as in tickets 07-12."""
+    """Prediction propagation + cap (+ 3-significant-figure rounding) exactly as in tickets 07-12."""
     cfg = ExperimentConfig(max_terms=max_terms, ancestor_policy=policy, shard_proteins=shard)
     return predict_fold(FrameSource(raw), list(ids), graph, cfg)
 

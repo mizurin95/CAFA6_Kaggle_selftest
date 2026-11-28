@@ -45,14 +45,14 @@ class PKValidationConfig:
     max_terms: int = 1500
     ancestor_policy: str = "keep_ancestors"
     prior_top_terms: int = 1000
-    round_decimals: int = 3
+    significant_figures: int = 3
     shard_proteins: int = 2000
 
     def experiment_config(self) -> ExperimentConfig:
         return ExperimentConfig(seed=self.seed, max_terms=self.max_terms,
                                 ancestor_policy=self.ancestor_policy,
                                 prior_top_terms=self.prior_top_terms,
-                                round_decimals=self.round_decimals, shard_proteins=self.shard_proteins)
+                                significant_figures=self.significant_figures, shard_proteins=self.shard_proteins)
 
 
 def _score(preds_fn, proteins, truth, known, ia, graph):

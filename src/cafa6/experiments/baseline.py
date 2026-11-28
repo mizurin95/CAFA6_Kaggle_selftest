@@ -30,14 +30,14 @@ VALIDATION_KIND = "internal NK-style validation on Cluster split (known annotati
 @dataclass(frozen=True)
 class ExperimentConfig:
     """seed: tie-breaking of the prior; prior_top_terms: terms the prior predicts per protein
-    (raise above max_terms so the cap binds); round_decimals: Confidence rounding as in the
-    submission file (rows rounding to 0 are dropped after the cap); shard_proteins: memory bound."""
+    (raise above max_terms so the cap binds); significant_figures: Confidence rounding as in the
+    submission file (3 significant figures, no floor); shard_proteins: memory bound."""
 
     seed: int = 0
     max_terms: int = 1500
     ancestor_policy: str = "keep_ancestors"
     prior_top_terms: int = 1000
-    round_decimals: int = 3
+    significant_figures: int = 3
     shard_proteins: int = 2000
 
 
@@ -50,7 +50,7 @@ def predict_fold(predictor, proteins, graph, cfg: ExperimentConfig):
     parts, dropped = [], 0
     for lo in range(0, len(proteins), cfg.shard_proteins):
         raw = predictor.predict(proteins[lo:lo + cfg.shard_proteins])
-        frame, n_dropped = to_metric_frame(raw, graph, cfg.max_terms, cfg.ancestor_policy, cfg.round_decimals)
+        frame, n_dropped = to_metric_frame(raw, graph, cfg.max_terms, cfg.ancestor_policy, cfg.significant_figures)
         parts.append(frame)
         dropped += n_dropped
     return pd.concat(parts, ignore_index=True), dropped

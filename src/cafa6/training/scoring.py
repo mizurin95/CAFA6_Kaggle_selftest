@@ -7,13 +7,13 @@ import pandas as pd
 from cafa6.metric import evaluate
 from cafa6.postprocess import to_metric_frame
 
-MIN_CONFIDENCE = 0.005  # below this the 3-decimal rounding of the submission gives 0
+MIN_CONFIDENCE = 0.005  # memory/speed cut-off for validation scoring only (the submission file has no Confidence floor)
 _EMPTY_KNOWN = pd.DataFrame({"protein": [], "term": []})
 
 
 def probs_to_predictions(probs: np.ndarray, proteins: list[str], vocab: list[str], graph,
                          max_terms: int = 1500, ancestor_policy: str = "keep_ancestors",
-                         round_decimals: int = 3, shard: int = 2000) -> pd.DataFrame:
+                         significant_figures: int = 3, shard: int = 2000) -> pd.DataFrame:
     """Sigmoid outputs (n, K) -> Prediction propagation + max_terms cap -> rounded `score` frame."""
     terms = np.asarray(vocab, dtype=object)
     prot = np.asarray(proteins, dtype=object)
@@ -25,7 +25,7 @@ def probs_to_predictions(probs: np.ndarray, proteins: list[str], vocab: list[str
                             "confidence": p[r, c].astype(np.float64)})
         if raw.empty:
             continue
-        parts.append(to_metric_frame(raw, graph, max_terms, ancestor_policy, round_decimals)[0])
+        parts.append(to_metric_frame(raw, graph, max_terms, ancestor_policy, significant_figures)[0])
     if not parts:
         return pd.DataFrame({"protein": [], "term": [], "score": []})
     return pd.concat(parts, ignore_index=True)
