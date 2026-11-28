@@ -40,8 +40,8 @@ def main(argv=None) -> int:
     ap.add_argument("--a", required=True)
     ap.add_argument("--b", required=True)
     ap.add_argument("--out", required=True)
-    a = ap.parse_args(argv)
-    print(concat(a.a, a.b, a.out))
+    args = ap.parse_args(argv)
+    print(concat(args.a, args.b, args.out))
     return 0
 
 

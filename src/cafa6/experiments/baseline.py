@@ -21,11 +21,10 @@ import pandas as pd
 
 from cafa6.data import ASPECTS, GoGraph, accession, build_label_sets, load_annotations
 from cafa6.metric import AVERAGINGS, evaluate, load_ia
-from cafa6.postprocess import PostprocessConfig, postprocess
+from cafa6.postprocess import to_metric_frame
 from cafa6.submission import FrequencyPriorPredictor
 
 VALIDATION_KIND = "internal NK-style validation on Cluster split (known annotations empty); not the official score"
-_NO_CAP = 10**9
 
 
 @dataclass(frozen=True)
@@ -47,18 +46,13 @@ def default_factory(train_labels, seed, top_terms):
 
 
 def predict_fold(predictor, proteins, graph, cfg: ExperimentConfig):
-    """Postprocessed predictions for `proteins` (score column) and the number of terms the cap removed."""
-    pp = PostprocessConfig(max_terms=cfg.max_terms, ancestor_policy=cfg.ancestor_policy)
-    no_cap = PostprocessConfig(max_terms=_NO_CAP)
+    """Metric frame (`score` column, see `to_metric_frame`) for `proteins` and the number of terms the cap removed."""
     parts, dropped = [], 0
     for lo in range(0, len(proteins), cfg.shard_proteins):
         raw = predictor.predict(proteins[lo:lo + cfg.shard_proteins])
-        propagated = postprocess(raw, graph, no_cap)
-        capped = postprocess(propagated, graph, pp)
-        dropped += len(propagated) - len(capped)
-        conf = np.round(capped["confidence"].to_numpy(np.float64), cfg.round_decimals)
-        capped = capped.assign(confidence=conf)[conf > 0]
-        parts.append(capped.rename(columns={"confidence": "score"}))
+        frame, n_dropped = to_metric_frame(raw, graph, cfg.max_terms, cfg.ancestor_policy, cfg.round_decimals)
+        parts.append(frame)
+        dropped += n_dropped
     return pd.concat(parts, ignore_index=True), dropped
 
 
@@ -69,13 +63,13 @@ def run_cross_validation(annotations: pd.DataFrame, label_sets: dict, folds: dic
     cfg = config or ExperimentConfig()
     t0 = time.time()
     fold_ids = sorted(set(folds.values()))
-    per_fold = {a: [] for a in AVERAGINGS}
+    per_fold = {avg: [] for avg in AVERAGINGS}
     dropped_per_fold = []
     empty_known = pd.DataFrame({"protein": [], "term": []})
     for k in fold_ids:
         val = sorted(p for p in label_sets if folds.get(p) == k)
-        train = {p: l for p, l in label_sets.items() if folds.get(p) is not None and folds[p] != k}
-        predictor = predictor_factory(train, cfg.seed, cfg.prior_top_terms)
+        train_labels = {p: l for p, l in label_sets.items() if folds.get(p) is not None and folds[p] != k}
+        predictor = predictor_factory(train_labels, cfg.seed, cfg.prior_top_terms)
         preds, dropped = predict_fold(predictor, val, graph, cfg)
         dropped_per_fold.append(int(dropped))
         truth = annotations[annotations["protein"].isin(set(val))]
@@ -83,7 +77,7 @@ def run_cross_validation(annotations: pd.DataFrame, label_sets: dict, folds: dic
             res = evaluate(preds, truth, empty_known, ia, graph, averaging=avg)
             per_fold[avg].append({
                 "fold": int(k), "n_proteins": len(val),
-                "fmax": {a: res.groups[("NK", a)].fmax for a in ASPECTS},
+                "fmax": {aspect: res.groups[("NK", aspect)].fmax for aspect in ASPECTS},
                 "nk_mean": res.knowledge["NK"],
             })
         del preds
@@ -91,10 +85,10 @@ def run_cross_validation(annotations: pd.DataFrame, label_sets: dict, folds: dic
     for avg in AVERAGINGS:
         folds_res = per_fold[avg]
         fmax, std = {}, {}
-        for a in ASPECTS:
-            v = np.array([f["fmax"][a] for f in folds_res], dtype=float)
-            fmax[a] = float(np.nanmean(v)) if not np.isnan(v).all() else float("nan")
-            std[a] = float(np.nanstd(v, ddof=1)) if (~np.isnan(v)).sum() > 1 else float("nan")
+        for aspect in ASPECTS:
+            v = np.array([f["fmax"][aspect] for f in folds_res], dtype=float)
+            fmax[aspect] = float(np.nanmean(v)) if not np.isnan(v).all() else float("nan")
+            std[aspect] = float(np.nanstd(v, ddof=1)) if (~np.isnan(v)).sum() > 1 else float("nan")
         nk = [f["nk_mean"] for f in folds_res]
         results[avg] = {"fmax": fmax, "fmax_std_over_folds": std,
                         "nk_mean": float(np.nanmean(nk)) if not np.isnan(nk).all() else float("nan"),
@@ -165,10 +159,10 @@ def main(argv=None) -> int:
     ap.add_argument("--max-terms", type=int, default=1500)
     ap.add_argument("--git-commit", default=None, help="needed inside Docker (no .git mounted)")
     ap.add_argument("--label", default="")
-    a = ap.parse_args(argv)
-    cfg = ExperimentConfig(seed=a.seed, max_terms=a.max_terms, ancestor_policy=a.ancestor_policy,
-                           prior_top_terms=a.prior_top_terms)
-    rec = run_experiment(a.data_dir, a.folds, a.log, cfg, a.git_commit, a.label)
+    args = ap.parse_args(argv)
+    cfg = ExperimentConfig(seed=args.seed, max_terms=args.max_terms, ancestor_policy=args.ancestor_policy,
+                           prior_top_terms=args.prior_top_terms)
+    rec = run_experiment(args.data_dir, args.folds, args.log, cfg, args.git_commit, args.label)
     print(json.dumps({k: rec[k] for k in ("config", "terms_dropped_by_cap", "runtime_seconds")}))
     for avg, r in rec["results"].items():
         print(avg, {k: round(v, 4) for k, v in r["fmax"].items()}, "nk_mean", round(r["nk_mean"], 4))

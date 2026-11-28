@@ -61,7 +61,7 @@ import pandas as pd
 from cafa6.data import ASPECTS, GoGraph
 
 AVERAGINGS = ("macro", "micro")
-GROUPS = ("NK", "LK", "PK")
+GROUPS = ("NK", "LK", "PK")  # Knowledge groups; the one definition, fixed order
 DEFAULT_THRESHOLDS = np.arange(1, 101) / 100.0
 _CHUNK_ROWS = 300_000
 

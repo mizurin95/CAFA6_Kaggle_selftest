@@ -177,3 +177,15 @@ def test_invalid_confidence_is_rejected(bad):
 def test_empty_input_gives_empty_output_with_the_same_columns():
     out = postprocess(preds([]), GRAPH)
     assert list(out.columns) == ["protein", "term", "confidence"] and out.empty
+
+
+def test_to_metric_frame_propagates_caps_rounds_and_renames_to_score():
+    from cafa6.postprocess import to_metric_frame
+
+    raw = preds([("p", D, 0.8004), ("p", E, 0.0004)])
+    frame, dropped = to_metric_frame(raw, GRAPH, max_terms=1500, round_decimals=3)
+    assert "confidence" not in frame and as_dict(frame.rename(columns={"score": "confidence"}), "p") == {
+        D: 0.8, C: 0.8, A: 0.8, B: 0.8, ROOT: 0.8}  # E rounds to 0 and is dropped
+    assert dropped == 0
+    capped, dropped = to_metric_frame(raw, GRAPH, max_terms=2)
+    assert dropped > 0 and len(capped) <= 2

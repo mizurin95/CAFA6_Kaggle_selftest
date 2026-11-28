@@ -28,6 +28,7 @@ from cafa6.experiments import ExperimentConfig, append_record
 from cafa6.experiments.baseline import current_git_commit, predict_fold, load_folds
 from cafa6.homology import HomologyPredictor
 from cafa6.metric import AVERAGINGS, evaluate, load_ia
+from cafa6.postprocess import confidence_to_score
 from cafa6.pkvalidation import make_lk_holdout, make_pk_holdout
 from cafa6.training.monitor import clean
 
@@ -69,7 +70,7 @@ class Data:
 
     def split_aspects(self, frame: pd.DataFrame) -> dict:
         asp = frame["term"].map(self.aspect_of)
-        return {a: frame[(asp == a).to_numpy()] for a in ASPECTS}
+        return {aspect: frame[(asp == aspect).to_numpy()] for aspect in ASPECTS}
 
 
 class FoldSources:
@@ -84,11 +85,11 @@ class FoldSources:
         self.mlp = {}
         self.ids = None
         for name in mlp_names:
-            for a in ASPECTS:
-                ids, terms, probs = load_oof(data.oof_root / name, fold, a)
+            for aspect in ASPECTS:
+                ids, terms, probs = load_oof(data.oof_root / name, fold, aspect)
                 self.ids = self.ids or ids
                 rows = None if subset is None else np.array([i for i, p in enumerate(ids) if p in subset])
-                self.mlp[(name, a)] = probs_to_frame(probs, ids, terms, rows=rows)
+                self.mlp[(name, aspect)] = probs_to_frame(probs, ids, terms, rows=rows)
         if subset is not None:
             self.ids = sorted(subset)
 
@@ -99,7 +100,7 @@ class FoldSources:
 
 def aspect_fmax(preds: pd.DataFrame, truth: pd.DataFrame, data: Data, aspect: str, averaging="macro") -> float:
     tr = truth[truth["aspect"] == aspect][["protein", "term"]]
-    res = evaluate(preds.rename(columns={"confidence": "score"}), tr, EMPTY_KNOWN, data.ia, data.graph,
+    res = evaluate(confidence_to_score(preds), tr, EMPTY_KNOWN, data.ia, data.graph,
                    averaging=averaging)
     return float(res.groups[("NK", aspect)].fmax)
 
@@ -120,8 +121,8 @@ def select_fold_weights(data: Data, fold: int, mlp_names, n_folds: int, selector
     src = FoldSources(data, sel, mlp_names, subset)
     truth = data.ann[data.ann["protein"].isin(subset)]
     out = {}
-    for a in ASPECTS:
-        out[a] = select_weights(lambda w, a=a: aspect_fmax(src.blended(a, w), truth, data, a), list(mlp_names))
+    for aspect in ASPECTS:
+        out[aspect] = select_weights(lambda w, aspect=aspect: aspect_fmax(src.blended(aspect, w), truth, data, aspect), list(mlp_names))
     return out, sel
 
 
@@ -140,7 +141,7 @@ class FrameSource:
 
 
 def raw_ensemble(src: FoldSources, weights: dict) -> pd.DataFrame:
-    return pd.concat([src.blended(a, weights[a]) for a in ASPECTS], ignore_index=True)
+    return pd.concat([src.blended(aspect, weights[aspect]) for aspect in ASPECTS], ignore_index=True)
 
 
 def postprocess_fold(raw: pd.DataFrame, graph, ids, max_terms=1500, policy="keep_ancestors", shard=2000):
@@ -154,7 +155,7 @@ def score_nk(preds, data: Data, val_ids) -> dict:
     out = {}
     for avg in AVERAGINGS:
         res = evaluate(preds, truth, EMPTY_KNOWN, data.ia, data.graph, averaging=avg)
-        out[avg] = {a: float(res.groups[("NK", a)].fmax) for a in ASPECTS}
+        out[avg] = {aspect: float(res.groups[("NK", aspect)].fmax) for aspect in ASPECTS}
     return out
 
 
@@ -166,22 +167,22 @@ def score_holdouts(preds, data: Data, val_ids, fold: int, pk_modes, fraction, ho
         p = preds[preds["protein"].isin(set(pk.proteins))]
         for avg in AVERAGINGS:
             res = evaluate(p, pk.truth(), pk.known, data.ia, data.graph, averaging=avg)
-            out[avg][f"PK-{mode}"] = {a: (float(res.groups[("PK", a)].fmax), int(res.groups[("PK", a)].n_proteins))
-                                      for a in ASPECTS}
+            out[avg][f"PK-{mode}"] = {aspect: (float(res.groups[("PK", aspect)].fmax), int(res.groups[("PK", aspect)].n_proteins))
+                                      for aspect in ASPECTS}
     lk_res = {avg: {} for avg in AVERAGINGS}
-    for a in ASPECTS:
-        lk = make_lk_holdout(data.ann, val_ids, a)
+    for aspect in ASPECTS:
+        lk = make_lk_holdout(data.ann, val_ids, aspect)
         p = preds[preds["protein"].isin(set(lk.proteins))]
         for avg in AVERAGINGS:
             res = evaluate(p, lk.hidden, lk.known, data.ia, data.graph, averaging=avg)
-            lk_res[avg][a] = (float(res.groups[("LK", a)].fmax), int(res.groups[("LK", a)].n_proteins))
+            lk_res[avg][aspect] = (float(res.groups[("LK", aspect)].fmax), int(res.groups[("LK", aspect)].n_proteins))
     for avg in AVERAGINGS:
         out[avg]["LK"] = lk_res[avg]
     return out
 
 
 def fixed_weights(name_to_w: dict) -> dict:
-    return {a: AspectWeights(0.0, dict(name_to_w)) for a in ASPECTS}
+    return {aspect: AspectWeights(0.0, dict(name_to_w)) for aspect in ASPECTS}
 
 
 def build_configs(sources: list[str], concat: str | None) -> dict:
@@ -219,7 +220,7 @@ def run(data_dir="Data", folds_file="artifacts/split/folds.tsv", hits_dir="artif
         fold_rec = {}
         for cname, (mlps, use_h, selected) in configs.items():
             if cname == "homology":
-                w = {a: AspectWeights(1.0, {}) for a in ASPECTS}
+                w = {aspect: AspectWeights(1.0, {}) for aspect in ASPECTS}
             elif not use_h and not selected:
                 w = fixed_weights({mlps[0]: 1.0})
             elif selected:
@@ -228,11 +229,11 @@ def run(data_dir="Data", folds_file="artifacts/split/folds.tsv", hits_dir="artif
                     wcache[key] = select_fold_weights(data, k, mlps, n_folds, selector_size, seed)
                 w = wcache[key][0]
                 if not use_h:  # MLP mixture only: keep the split chosen on the selector fold, drop Homology
-                    w = {a: AspectWeights(0.0, {n: v / max(sum(w_.mlp.values()), 1e-12)
-                                                for n, v in w_.mlp.items()}) for a, w_ in w.items()}
+                    w = {aspect: AspectWeights(0.0, {n: v / max(sum(w_.mlp.values()), 1e-12)
+                                                for n, v in w_.mlp.items()}) for aspect, w_ in w.items()}
             raw = raw_ensemble(src, w)
             preds, dropped = postprocess_fold(raw, data.graph, val_ids)
-            rec = {"weights": {a: w[a].to_dict() for a in ASPECTS}, "terms_dropped_by_cap": int(dropped),
+            rec = {"weights": {aspect: w[aspect].to_dict() for aspect in ASPECTS}, "terms_dropped_by_cap": int(dropped),
                    "n_raw_rows": int(len(raw)), "nk": score_nk(preds, data, val_ids)}
             if pk_configs is None or cname in pk_configs:
                 rec["holdout"] = score_holdouts(preds, data, val_ids, k, pk_modes, pk_fraction, 0)
@@ -246,11 +247,11 @@ def run(data_dir="Data", folds_file="artifacts/split/folds.tsv", hits_dir="artif
         del src
     if not record_it:
         return {"per_fold": per_fold}
-    return finalize(per_fold, configs, fold_ids, sources, concat, selector_size, seed, pk_modes, pk_fraction, label,
+    return build_record(per_fold, configs, fold_ids, sources, concat, selector_size, seed, pk_modes, pk_fraction, label,
                     log_path, git_commit, time.time() - t0, n_folds)
 
 
-def finalize(per_fold, configs, fold_ids, sources, concat, selector_size, seed, pk_modes, pk_fraction, label,
+def build_record(per_fold, configs, fold_ids, sources, concat, selector_size, seed, pk_modes, pk_fraction, label,
              log_path, git_commit, runtime, n_folds) -> dict:
     record = summarise(per_fold, configs, fold_ids)
     record.update({"kind": "ensemble", "label": label, "seed": seed,
@@ -278,8 +279,8 @@ def summarise(per_fold: dict, configs: dict, fold_ids) -> dict:
     for cname in configs:
         for avg in AVERAGINGS:
             fm, sd = {}, {}
-            for a in ASPECTS:
-                fm[a], sd[a] = _mean_std([per_fold[k][cname]["nk"][avg][a] for k in fold_ids])
+            for aspect in ASPECTS:
+                fm[aspect], sd[aspect] = _mean_std([per_fold[k][cname]["nk"][avg][aspect] for k in fold_ids])
             r = {"fmax": fm, "fmax_std_over_folds": sd, "nk_mean": float(np.mean(list(fm.values()))),
                  "per_fold": {int(k): per_fold[k][cname]["nk"][avg] for k in fold_ids}}
             if all("holdout" in per_fold[k][cname] for k in fold_ids):
@@ -287,9 +288,9 @@ def summarise(per_fold: dict, configs: dict, fold_ids) -> dict:
                 groups = per_fold[fold_ids[0]][cname]["holdout"][avg].keys()
                 for g in groups:
                     ho[g] = {}
-                    for a in ASPECTS:
-                        ho[g][a] = _mean_std([per_fold[k][cname]["holdout"][avg][g][a][0] for k in fold_ids])[0]
-                    ho[g]["mean"] = float(np.nanmean([ho[g][a] for a in ASPECTS]))
+                    for aspect in ASPECTS:
+                        ho[g][aspect] = _mean_std([per_fold[k][cname]["holdout"][avg][g][aspect][0] for k in fold_ids])[0]
+                    ho[g]["mean"] = float(np.nanmean([ho[g][aspect] for aspect in ASPECTS]))
                 r["holdout"] = ho
             results[avg][cname] = r
     return {"results": results,
@@ -320,7 +321,7 @@ def policy_comparison(config_sources, data_dir="Data", folds_file="artifacts/spl
             print(rows[-1], flush=True)
             del preds
     rec = {"kind": "ensemble-policy", "label": label, "seed": seed, "fold": fold,
-           "config": {"mlps": mlps, "selector_fold": sel, "weights": {a: w[a].to_dict() for a in ASPECTS},
+           "config": {"mlps": mlps, "selector_fold": sel, "weights": {aspect: w[aspect].to_dict() for aspect in ASPECTS},
                       "caps": list(caps), "homology_aggregation": HOMOLOGY_AGGREGATION},
            "validation_kind": VALIDATION_KIND, "results": rows, "runtime_seconds": time.time() - t0,
            "git_commit": git_commit or current_git_commit(), "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
@@ -348,28 +349,28 @@ def main(argv=None) -> int:
     ap.add_argument("--label", default="ensemble")
     ap.add_argument("--out-json", default=None)
     ap.add_argument("--git-commit", default=None)
-    a = ap.parse_args(argv)
-    if a.mode == "merge":
+    args = ap.parse_args(argv)
+    if args.mode == "merge":
         per_fold = {}
-        for f in a.inputs:
+        for f in args.inputs:
             per_fold.update({int(k): v for k, v in json.loads(Path(f).read_text()).items()})
         fold_ids = sorted(per_fold)
-        configs = build_configs(list(a.sources), a.concat or None)
-        rec = finalize(per_fold, configs, fold_ids, a.sources, a.concat, a.selector_size, a.seed, ("random", "specific"),
-                       0.3, a.label, a.log, a.git_commit, 0.0, 5)
+        configs = build_configs(list(args.sources), args.concat or None)
+        rec = build_record(per_fold, configs, fold_ids, args.sources, args.concat, args.selector_size, args.seed, ("random", "specific"),
+                       0.3, args.label, args.log, args.git_commit, 0.0, 5)
         for avg in AVERAGINGS:
             for c, r in rec["results"][avg].items():
                 print(avg, c, {k: round(v, 4) for k, v in r["fmax"].items()}, round(r["nk_mean"], 4))
-    elif a.mode == "run":
-        rec = run(a.data_dir, a.folds_file, a.hits_dir, a.oof_root, a.log, tuple(a.sources), a.concat or None,
-                  tuple(a.folds), a.selector_size, a.seed, a.pk_configs, label=a.label, git_commit=a.git_commit,
-                  out_json=a.out_json, record_it=not a.no_record)
+    elif args.mode == "run":
+        rec = run(args.data_dir, args.folds_file, args.hits_dir, args.oof_root, args.log, tuple(args.sources), args.concat or None,
+                  tuple(args.folds), args.selector_size, args.seed, args.pk_configs, label=args.label, git_commit=args.git_commit,
+                  out_json=args.out_json, record_it=not args.no_record)
         for avg in AVERAGINGS if "results" in rec else ():
             for c, r in rec["results"][avg].items():
                 print(avg, c, {k: round(v, 4) for k, v in r["fmax"].items()}, round(r["nk_mean"], 4))
     else:
-        policy_comparison(a.sources, a.data_dir, a.folds_file, a.hits_dir, a.oof_root, a.log, a.folds[0],
-                          tuple(a.caps), a.selector_size, a.seed, a.label, a.git_commit)
+        policy_comparison(args.sources, args.data_dir, args.folds_file, args.hits_dir, args.oof_root, args.log, args.folds[0],
+                          tuple(args.caps), args.selector_size, args.seed, args.label, args.git_commit)
     print("peak_rss_GiB", round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20, 2))
     return 0
 

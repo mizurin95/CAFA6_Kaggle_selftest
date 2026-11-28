@@ -150,9 +150,9 @@ def main(argv=None) -> int:
     ap.add_argument("--root", default="artifacts/training")
     ap.add_argument("--host", default="127.0.0.1", help="0.0.0.0 inside Docker (publish with -p 127.0.0.1:PORT:PORT)")
     ap.add_argument("--port", type=int, default=8765)
-    a = ap.parse_args(argv)
-    srv = serve(a.root, a.host, a.port)
-    print(f"dashboard on http://{a.host}:{a.port}/ reading {a.root}", flush=True)
+    args = ap.parse_args(argv)
+    srv = serve(args.root, args.host, args.port)
+    print(f"dashboard on http://{args.host}:{args.port}/ reading {args.root}", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

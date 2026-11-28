@@ -45,28 +45,28 @@ def main(argv=None) -> int:
     ap.add_argument("--cache", default="/workspace/artifacts/embeddings/cache")
     ap.add_argument("--extrapolate", nargs="*", default=[], help="FASTA files to extrapolate the time to")
     ap.add_argument("--dash-root", default=None)
-    a = ap.parse_args(argv)
+    args = ap.parse_args(argv)
     import torch
 
-    records = read_fasta(a.fasta)
-    if a.n:
-        random.Random(a.seed).shuffle(records)
-        records = records[: a.n]
-    out = Path(a.out)
+    records = read_fasta(args.fasta)
+    if args.n:
+        random.Random(args.seed).shuffle(records)
+        records = records[: args.n]
+    out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    ex = ProtT5Extractor(a.model, cache_dir=a.cache, long_policy=a.policy, max_length=a.max_length,
-                         max_tokens_per_batch=a.max_tokens)
+    ex = ProtT5Extractor(args.model, cache_dir=args.cache, long_policy=args.policy, max_length=args.max_length,
+                         max_tokens_per_batch=args.max_tokens)
     with contextlib.ExitStack() as stack:
         mirror = None
-        if a.dash_root:
-            d = Path(a.dash_root) / f"extract-prott5-{out.name}"
+        if args.dash_root:
+            d = Path(args.dash_root) / f"extract-prott5-{out.name}"
             d.mkdir(parents=True, exist_ok=True)
             mirror = stack.enter_context(open(d / "train_log.jsonl", "a", encoding="utf-8"))
         prog = stack.enter_context(open(out / "progress.jsonl", "a", encoding="utf-8"))
-        return _extract(a, ex, records, out, mirror, prog, torch)
+        return _extract(args, ex, records, out, mirror, prog, torch)
 
 
-def _extract(a, ex, records, out, mirror, prog, torch) -> int:
+def _extract(args, ex, records, out, mirror, prog, torch) -> int:
 
     def emit(rec):
         line = json.dumps(rec, sort_keys=True)
@@ -79,15 +79,15 @@ def _extract(a, ex, records, out, mirror, prog, torch) -> int:
     order = sorted(range(len(records)), key=lambda i: -len(records[i][1]))
     total_res = sum(len(s) for _, s in records)
     mat = None
-    if not a.n:
+    if not args.n:
         mat = np.lib.format.open_memmap(out / "embeddings.tmp.npy", mode="w+", dtype=np.float16,
                                         shape=(len(records), ex.dim))
     if torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()
     t0 = time.time()
     done_res = 0
-    for lo in range(0, len(order), a.chunk):
-        idx = order[lo : lo + a.chunk]
+    for lo in range(0, len(order), args.chunk):
+        idx = order[lo : lo + args.chunk]
         emb = ex.embed([records[i][1] for i in idx])
         if mat is not None:
             mat[idx] = emb.astype(np.float16)
@@ -110,7 +110,7 @@ def _extract(a, ex, records, out, mirror, prog, torch) -> int:
         (out / "embeddings.tmp.npy").replace(out / "embeddings.npy")
     residues = total_res
     bench = {
-        "model": a.model, "policy": a.policy, "dtype": ex.dtype, "n_sequences": len(records),
+        "model": args.model, "policy": args.policy, "dtype": ex.dtype, "n_sequences": len(records),
         "seconds": dt, "computed": ex.stats.computed, "cache_hits": ex.stats.cache_hits,
         "windows": ex.stats.windows, "oom_retries": ex.stats.oom_retries,
         "max_tokens_final": ex.max_tokens_per_batch, "mean_length": residues / len(records),
@@ -118,8 +118,8 @@ def _extract(a, ex, records, out, mirror, prog, torch) -> int:
         "sequences_per_second": ex.stats.computed / dt if ex.stats.computed else None,
         "peak_vram_gib": torch.cuda.max_memory_allocated() / 2**30, "peak_ram_gib": _ram_gib(),
     }
-    if ex.stats.computed and a.extrapolate:
-        for path in a.extrapolate:
+    if ex.stats.computed and args.extrapolate:
+        for path in args.extrapolate:
             tgt = read_fasta(path)
             n_res = sum(len(s) for _, s in tgt)
             bench[f"estimate_hours_{Path(path).stem}"] = {

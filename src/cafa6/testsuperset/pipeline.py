@@ -89,7 +89,7 @@ def build_ensemble_predictor(data_dir, config: dict):
     device = config.get("device", "cuda")
     mlps = {n: MlpPredictor.load(p, embedding_lookup(config["embeddings"][n]), device=device)
             for n, p in config["models"].items()}
-    weights = {a: AspectWeights.from_dict(w) for a, w in json.loads(Path(config["weights"]).read_text()).items()}
+    weights = {aspect: AspectWeights.from_dict(w) for aspect, w in json.loads(Path(config["weights"]).read_text()).items()}
     return EnsemblePredictor(graph, homology, mlps, weights)
 
 
@@ -97,7 +97,7 @@ def main(argv=None) -> int:
     import argparse
     import resource
 
-    from cafa6.homology.runner import read_fasta
+    from cafa6.data import read_fasta_dict
 
     ap = argparse.ArgumentParser(description="DIAMOND of the Test superset against the full Train set (self hits dropped).")
     ap.add_argument("--data-dir", type=Path, default=Path("Data"))
@@ -105,16 +105,16 @@ def main(argv=None) -> int:
     ap.add_argument("--workdir", type=Path, default=Path("/tmp/diamond_test"))
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--stats", type=Path, default=Path("artifacts/test_superset/homology_stats.json"))
-    a = ap.parse_args(argv)
-    train = read_fasta(a.data_dir / "Train" / "train_sequences.fasta")
-    test = read_fasta(a.data_dir / "Test" / "testsuperset.fasta")
+    args = ap.parse_args(argv)
+    train = read_fasta_dict(args.data_dir / "Train" / "train_sequences.fasta")
+    test = read_fasta_dict(args.data_dir / "Test" / "testsuperset.fasta")
     differ = sum(1 for k in train if k in test and train[k] != test[k])
     assert not differ, f"{differ} accessions have different sequences in Train and Test"
     seqs = {**train, **test}
-    st = run_homology(seqs, sorted(train), sorted(test), a.workdir, a.out, a.threads)
+    st = run_homology(seqs, sorted(train), sorted(test), args.workdir, args.out, args.threads)
     st["overlap_train_test"] = len(set(train) & set(test))
     st["peak_python_rss_gib"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20
-    a.stats.write_text(json.dumps(st, indent=1))
+    args.stats.write_text(json.dumps(st, indent=1))
     print(json.dumps(st, indent=1))
     return 0
 
