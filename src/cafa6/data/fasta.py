@@ -6,6 +6,12 @@ from pathlib import Path
 from typing import Iterator
 
 
+def header_token(header: str) -> str:
+    """First whitespace-delimited token of a header without the ``>`` (``sp|ACC|NAME`` stays whole)."""
+    tokens = header.strip().lstrip(">").split()
+    return tokens[0] if tokens else ""
+
+
 def accession(header: str) -> str:
     """Accession of a FASTA header, with or without the leading ``>``.
 
@@ -13,16 +19,9 @@ def accession(header: str) -> str:
     ``ACC``, anything else (e.g. ``TR001``, ``sp|ACC``) is returned unchanged.  Surrounding
     whitespace is ignored; an empty header gives ``""``.
     """
-    tokens = header.strip().lstrip(">").split()
-    first = tokens[0] if tokens else ""
+    first = header_token(header)
     parts = first.split("|")
     return parts[1] if len(parts) >= 3 else first
-
-
-def header_token(header: str) -> str:
-    """First whitespace-delimited token of a header without the ``>`` (``sp|ACC|NAME`` stays whole)."""
-    tokens = header.strip().lstrip(">").split()
-    return tokens[0] if tokens else ""
 
 
 def iter_fasta(path, key=accession) -> Iterator[tuple[str, str]]:

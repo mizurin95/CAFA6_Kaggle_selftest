@@ -60,8 +60,8 @@ class Data:
             return pd.read_parquet(cache)
         hits = pd.read_csv(self.hits_dir / f"hits_fold{fold}.tsv.gz", sep="\t",
                            usecols=["query", "subject", "pident", "bitscore"])
-        train = {p: l for p, l in self.labels.items() if self.folds.get(p) is not None and self.folds[p] != fold}
-        pred = HomologyPredictor({}, train, hits=hits, aggregation=HOMOLOGY_AGGREGATION)
+        train_labels = {p: l for p, l in self.labels.items() if self.folds.get(p) is not None and self.folds[p] != fold}
+        pred = HomologyPredictor({}, train_labels, hits=hits, aggregation=HOMOLOGY_AGGREGATION)
         val = sorted(p for p in self.labels if self.folds.get(p) == fold)
         out = pred.predict(val)
         cache.parent.mkdir(parents=True, exist_ok=True)

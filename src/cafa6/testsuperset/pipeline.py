@@ -106,13 +106,13 @@ def main(argv=None) -> int:
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--stats", type=Path, default=Path("artifacts/test_superset/homology_stats.json"))
     args = ap.parse_args(argv)
-    train = read_fasta_dict(args.data_dir / "Train" / "train_sequences.fasta")
-    test = read_fasta_dict(args.data_dir / "Test" / "testsuperset.fasta")
-    differ = sum(1 for k in train if k in test and train[k] != test[k])
+    train_seqs = read_fasta_dict(args.data_dir / "Train" / "train_sequences.fasta")
+    test_seqs = read_fasta_dict(args.data_dir / "Test" / "testsuperset.fasta")
+    differ = sum(1 for k in train_seqs if k in test_seqs and train_seqs[k] != test_seqs[k])
     assert not differ, f"{differ} accessions have different sequences in Train and Test"
-    seqs = {**train, **test}
-    st = run_homology(seqs, sorted(train), sorted(test), args.workdir, args.out, args.threads)
-    st["overlap_train_test"] = len(set(train) & set(test))
+    seqs = {**train_seqs, **test_seqs}
+    st = run_homology(seqs, sorted(train_seqs), sorted(test_seqs), args.workdir, args.out, args.threads)
+    st["overlap_train_test"] = len(set(train_seqs) & set(test_seqs))
     st["peak_python_rss_gib"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20
     args.stats.write_text(json.dumps(st, indent=1))
     print(json.dumps(st, indent=1))
