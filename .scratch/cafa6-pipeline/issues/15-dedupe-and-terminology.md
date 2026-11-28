@@ -17,6 +17,6 @@
 
 - FASTA: `cafa6.data.fasta` is the only parser (`iter_fasta(path, key=accession)`, `header_token`, `read_fasta`, `read_fasta_dict`); embeddings re-exports `read_fasta`, homology's copy and cluster split's `_read_ids` are gone (cluster split keeps whole `sp|ACC|NAME` ids via `key=header_token`).
 - `GROUPS` now lives in `cafa6.metric` beside `AVERAGINGS`; pkvalidation imports it.
-- `cafa6.postprocess.to_metric_frame` (propagation + cap + rounding + `confidence`->`score`) and `confidence_to_score` are the only rename sites; baseline `predict_fold`, `training.scoring` and `ensemble.evaluate` use them, homology/pkvalidation/ensemble reach them through `predict_fold`. The metric's own input stays `score` (cafaeval format).
+- `cafa6.postprocess.to_metric_frame` (propagation + cap + rounding + `confidence`->`score`) and `confidence_to_score` are the only rename sites; baseline `predict_fold` and `training.scoring` call `to_metric_frame`; homology, pkvalidation and ensemble post-processing reach it through `predict_fold`; ensemble `aspect_fmax` (raw blend, no propagation) uses only `confidence_to_score`. The metric's own input stays `score` (cafaeval format).
 - Renames: `a` -> `args`/`aspect`/`agg`, `finalize` -> `build_record` (writer `_finalize` -> `_round_and_drop_zero`), `pp` -> `post_cfg`, local `score` -> `fmax_of`, bare `train` -> `train_labels`/`train_idx`; "Known annotation" in pkvalidation. No Enums.
 - `make test`: 236 passed (was 219 + earlier tickets; new tests for `header_token`/readers and `to_metric_frame`). No numbers changed.
