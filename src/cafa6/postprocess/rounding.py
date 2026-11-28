@@ -4,9 +4,14 @@ from __future__ import annotations
 import numpy as np
 
 
+_EXP_RANGE = 1000  # exponents of values in (1e-300, 1] fit in (-500, 500)
+
+
 def _digits_and_exponent(conf: np.ndarray, figures: int) -> tuple[np.ndarray, np.ndarray]:
     """Integer significand k in [10**(figures-1), 10**figures) and decimal exponent e with conf ~ k * 10**(e - figures + 1)."""
     x = np.asarray(conf, dtype=np.float64)
+    if not (np.isfinite(x).all() and (x > 1e-300).all() and (x <= 1).all()):
+        raise ValueError("Confidence must be finite and in (0, 1]")  # postprocess guarantees this
     e = np.floor(np.log10(x)).astype(np.int64)
     e -= (10.0 ** e.astype(np.float64) > x)  # log10 can land one above the true exponent at powers of ten
     k = np.round(x * 10.0 ** (figures - 1 - e).astype(np.float64)).astype(np.int64)
@@ -20,7 +25,7 @@ def _unique(conf: np.ndarray, figures: int):
     Rounded values form a small set (about 900 per decade), so per-value work runs once per distinct value.
     """
     k, e = _digits_and_exponent(conf, figures)
-    uniq, first, inv = np.unique(k * 1000 + (e + 500), return_index=True, return_inverse=True)
+    uniq, first, inv = np.unique(k * _EXP_RANGE + (e + _EXP_RANGE // 2), return_index=True, return_inverse=True)
     return k[first].tolist(), e[first].tolist(), inv
 
 

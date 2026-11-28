@@ -216,10 +216,18 @@ def test_format_plain_matches_round_significant_and_never_uses_exponents():
     from cafa6.postprocess import format_plain, round_significant
 
     rng = np.random.default_rng(3)
-    x = np.concatenate([rng.random(20_000) ** rng.integers(1, 40, 20_000), [1.0, 0.001, 0.01, 0.1, 0.0999996, 1e-300]])
+    x = np.concatenate([rng.random(20_000) ** rng.integers(1, 40, 20_000), [1.0, 0.001, 0.01, 0.1, 0.0999996, 1e-299]])
     x = x[x > 0]
     text, rounded = format_plain(x, 3), round_significant(x, 3)
     for t, r, raw in zip(text.tolist(), rounded.tolist(), x.tolist()):
         assert "e" not in t and "E" not in t and float(t) == r and 0 < r <= 1
         assert len(Decimal(t).normalize().as_tuple().digits) <= 3
         assert float(f"{raw:.2e}") == r
+
+
+@pytest.mark.parametrize("bad", [0.0, -0.1, 1.5, float("nan"), float("inf")])
+def test_round_significant_rejects_values_outside_zero_one(bad):
+    from cafa6.postprocess import round_significant
+
+    with pytest.raises(ValueError):
+        round_significant(np.array([0.5, bad]), 3)
