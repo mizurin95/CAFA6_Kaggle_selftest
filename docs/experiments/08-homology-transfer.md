@@ -4,7 +4,7 @@ Mỗi protein validation được tra bằng DIAMOND trong database chỉ gồm 
 
 ## Đọc điểm này thế nào (giới hạn quan trọng)
 
-- Đây là **validation score nội bộ kiểu NK** trên Cluster split (known rỗng), KHÔNG phải official score CAFA 6, không so với leaderboard. "nk_mean" là trung bình ba Aspect, không phải Final score.
+- Đây là **validation score nội bộ kiểu NK** trên Cluster split (known rỗng), KHÔNG phải official score CAFA 6, không so với leaderboard. "nk_mean" là trung bình ba Aspect trong NK, là số tổng hợp duy nhất được báo trên Cluster split.
 - Cluster split dùng ngưỡng identity 0,5 (MMseqs2, coverage 0,8), nên hit giữa các fold về nguyên tắc chỉ ở mức khoảng 50% identity trở xuống. Điều này giống tình huống protein lạ trong Test superset, nhưng không đảm bảo: DIAMOND báo identity cục bộ (đoạn align), nên vẫn có hit >= 50% trên đoạn ngắn (mục 3). Cluster split không loại hết leakage (ADR 0001); chưa có số nào ở đây đo mức leakage còn lại.
 - Điểm Test superset thật sẽ khác: nhiều protein Test có thể giống Train hơn (hoặc trùng hẳn), điều mà fold validation này cố ý loại bỏ.
 

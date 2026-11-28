@@ -4,7 +4,7 @@ MLP riêng cho từng Aspect (MF, BP, CC) trên embedding ESM2 của 82.404 prot
 
 ## Đọc điểm này thế nào (giới hạn quan trọng)
 
-- Đây là **validation score nội bộ kiểu NK** trên Cluster split, KHÔNG phải official score của CAFA 6 và không so với leaderboard (xem `07-baseline.md`). Chỉ có nhóm NK, không có LK/PK; "nk_mean" là trung bình ba Aspect, không phải Final score.
+- Đây là **validation score nội bộ kiểu NK** trên Cluster split, KHÔNG phải official score của CAFA 6 và không so với leaderboard (xem `07-baseline.md`). Chỉ có nhóm NK, không có LK/PK; "nk_mean" là trung bình ba Aspect trong NK, là số tổng hợp duy nhất được báo trên Cluster split.
 - Cluster split không loại hết leakage (ADR 0001). Con số của MLP (đặc biệt MF 0,63 và CC 0,59) có thể cao hơn điểm thật trên protein mới hoàn toàn, vì protein đồng nguồn (homolog xa, dưới ngưỡng MMseqs2) vẫn có thể rơi vào fold khác. Dùng để **so sánh tương đối** giữa các cấu hình, không dùng làm dự báo leaderboard.
 - Độ nhiễu giữa fold: std 0,002-0,005 (bảng 3). Chênh lệch dưới khoảng 0,005 giữa hai cấu hình không đáng kể.
 

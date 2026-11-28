@@ -3,8 +3,8 @@
 VALIDATION KIND: a single time snapshot of Annotations has no known Annotations, so every
 validation protein is in the NK Knowledge group (known = empty).  The numbers are an internal
 NK-style validation score on the Cluster split, NOT the official CAFA 6 score; LK / PK need
-Annotations at two points in time (ticket 11).  "NK mean" is the mean of the three Aspects'
-Weighted F-max in NK, not the official Final score.
+Annotations at two points in time (ticket 11).  "NK mean" (nk_mean) is the mean of the three Aspects'
+Weighted F-max in NK; it is the only aggregate reported on the Cluster split.
 """
 from __future__ import annotations
 
