@@ -13,7 +13,8 @@ for one Aspect and one Knowledge group, at Confidence threshold tau, with W(t) =
   recall(tau)    = mean over ALL proteins of the group (those with a Label set) of
                    sum W(P_i(tau) & T_i) / sum W(T_i)
   Weighted F-max = max over tau of 2 P R / (P + R).
-Final score = mean over the three Aspects per Knowledge group, then mean over NK, LK, PK.
+Final score = mean over the three Aspects per Knowledge group, then mean over NK, LK, PK (NaN if a
+Knowledge group is missing, see Conventions).
 
 Inputs (all tabular inputs are DataFrames; only `protein` and `term` columns are used, plus
 `score` for predictions, so `load_annotations` output can be passed as is):
@@ -42,9 +43,22 @@ Conventions (each one is a decision the caller can rely on):
   predicted term of positive IA after known removal.  If no protein of the group does, tau is
   skipped (precision undefined).  If that holds at every tau, the group's F-max is 0.0 (the group
   has Annotations but nothing was predicted).  Ties between thresholds: the smallest tau wins.
-* Empty group (no evaluable protein): n_proteins = 0 and every statistic is NaN, never an error.
-  Means in the Final score skip NaN entries (so an empty group does not pull the score to 0); the
-  Final score is NaN only if every group is empty.
+* Group with proteins but no prediction at any threshold: fmax = 0.0.  Group (Knowledge group x
+  Aspect) with no evaluable protein: n_proteins = 0 and every statistic is NaN, never an error.
+* Knowledge-group mean (`MetricResult.knowledge`): mean of the Aspects that have proteins; an
+  Aspect with no protein is left out of that mean (it is not counted as 0), and the mean is NaN
+  only if all three Aspects are empty.  A Knowledge group is "missing" exactly then.
+* Final score: NaN if ANY Knowledge group is missing.  Missing groups are never skipped, because
+  averaging only the present groups would silently turn it into a different quantity.
+  `MetricResult.missing_groups` lists them and `final_reason` says why the Final score is NaN.
+  Reports on the Cluster split (NK only) must therefore present `knowledge["NK"]` ("nk_mean"),
+  never the Final score.
+
+INTERNAL CONVENTION, NOT CONFIRMED WITH THE OFFICIAL EVALUATOR: the empty-group rules above
+(NaN statistics, fmax 0.0 for no prediction, NaN Final score on a missing group) are our own
+choices.  They have not been checked against what CAFA 6 does for a missing group; the pinned
+CAFA-evaluator raises or drops the row for an empty group (docs/research/cafaeval-cross-check.md,
+D9), so it does not decide the question.
 
 Speed: truth and known use CSR ancestor closures; predictions are expanded to ancestors in protein
 chunks and max-reduced by sorting, then binned by threshold index so each protein costs one
@@ -78,8 +92,16 @@ class GroupScore:
 @dataclass(frozen=True)
 class MetricResult:
     groups: dict  # (knowledge group, aspect) -> GroupScore
-    knowledge: dict  # knowledge group -> mean of non-empty Aspects (NaN if none)
-    final: float
+    knowledge: dict  # knowledge group -> mean of Aspects that have proteins (NaN if none)
+    final: float  # NaN if any Knowledge group is missing; see missing_groups / final_reason
+    missing_groups: tuple = ()  # Knowledge groups without any evaluable protein, in GROUPS order
+
+    @property
+    def final_reason(self) -> str:
+        """Why `final` is NaN ("" when it is defined)."""
+        if not self.missing_groups:
+            return ""
+        return "Knowledge group(s) with no evaluable protein: " + ", ".join(self.missing_groups)
 
 
 def load_ia(path) -> dict[str, float]:
@@ -265,4 +287,6 @@ def evaluate(predictions: pd.DataFrame, truth: pd.DataFrame, known: pd.DataFrame
                                                   float(rec[k]), len(idx))
 
     knowledge = {g: _mean(groups[(g, a)].fmax for a in ASPECTS) for g in GROUPS}
-    return MetricResult(groups, knowledge, _mean(knowledge.values()))
+    missing = tuple(g for g in GROUPS if np.isnan(knowledge[g]))
+    final = float("nan") if missing else float(np.mean([knowledge[g] for g in GROUPS]))
+    return MetricResult(groups, knowledge, final, missing)

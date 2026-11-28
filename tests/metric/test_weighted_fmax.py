@@ -127,26 +127,38 @@ def test_each_aspect_by_knowledge_group_and_final_score():
     assert r.final == pytest.approx(124 / 189)
 
 
-def test_empty_groups_are_nan_and_do_not_distort_final_score():
+def test_final_is_nan_when_any_knowledge_group_is_empty_and_names_the_missing_groups():
     truth = annots([("P1", "M2")])
     r = evaluate(preds([("P1", "M2", 0.5)]), truth, NO_KNOWN, IA, GRAPH)
     empty = r.groups[("LK", "BP")]
     assert math.isnan(empty.fmax) and empty.n_proteins == 0
     assert r.groups[("NK", "MF")].fmax == pytest.approx(1.0)
-    assert math.isnan(r.knowledge["LK"])
-    assert r.final == pytest.approx(1.0)  # only non-empty groups are averaged
+    assert r.knowledge["NK"] == pytest.approx(1.0)  # NK is evaluated in MF only; empty Aspects are not averaged
+    assert math.isnan(r.knowledge["LK"]) and math.isnan(r.knowledge["PK"])
+    assert math.isnan(r.final)  # NOT 1.0: missing groups are not skipped
+    assert r.missing_groups == ("LK", "PK")
+    assert "LK" in r.final_reason and "PK" in r.final_reason and "NK" not in r.final_reason
+
+
+def test_final_has_no_reason_when_all_groups_are_present():
+    p, truth, known = _all_groups_case()
+    r = evaluate(p, truth, known, IA, GRAPH)
+    assert r.missing_groups == () and r.final_reason == ""
 
 
 def test_everything_empty_gives_nan_final_without_error():
     r = evaluate(preds([]), annots([]), NO_KNOWN, IA, GRAPH)
     assert math.isnan(r.final)
+    assert r.missing_groups == ("NK", "LK", "PK")
     assert all(g.n_proteins == 0 for g in r.groups.values())
 
 
-def test_nonempty_group_with_no_predictions_scores_zero():
+def test_group_with_proteins_but_no_prediction_scores_zero_and_group_without_proteins_is_nan():
     r = evaluate(preds([]), annots([("P1", "M2")]), NO_KNOWN, IA, GRAPH)
-    assert r.groups[("NK", "MF")].fmax == 0.0
-    assert r.final == 0.0
+    assert r.groups[("NK", "MF")].fmax == 0.0 and r.groups[("NK", "MF")].n_proteins == 1
+    assert math.isnan(r.groups[("NK", "BP")].fmax) and r.groups[("NK", "BP")].n_proteins == 0
+    assert r.knowledge["NK"] == 0.0
+    assert math.isnan(r.final)  # LK and PK have no proteins
 
 
 def test_predictions_for_unevaluated_proteins_and_invalid_terms_are_ignored_and_roots_weigh_nothing():
@@ -189,4 +201,4 @@ def test_fast_enough_for_validation_scale():
     start = time.time()
     r = evaluate(pr, truth, NO_KNOWN, ia, graph)
     assert time.time() - start < 120
-    assert 0 <= r.final <= 1
+    assert 0 <= r.knowledge["NK"] <= 1

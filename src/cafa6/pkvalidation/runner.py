@@ -28,7 +28,7 @@ from .holdout import assert_no_leak, make_lk_holdout, make_pk_holdout
 
 VALIDATION_KIND = (
     "approximate simulation by holding out Annotations of Train proteins (PK-like / LK-like) "
-    "plus NK-style on the Cluster split; NOT the official PK score and not the official Final score"
+    "plus NK-style on the Cluster split; NOT the official PK score and not an official score"
 )
 
 

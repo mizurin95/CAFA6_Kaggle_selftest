@@ -72,6 +72,7 @@ Mỗi bước chạy lặp lại được (deterministic) và được kiểm tr
 - Đối chiếu với CAFA-evaluator trên cùng dữ liệu. Phiên bản tham chiếu (bản chuẩn hay bản hỗ trợ PK) phải ghi rõ vì hai bản xử lý known annotations khác nhau.
 - NK/LK/PK cần Annotation trước và sau thời điểm đánh giá, nên không thể xác định đúng chỉ từ Label set của một thời điểm. Do đó **validation score nội bộ không phải official score**: tài liệu và log phải gọi tên riêng và nói rõ sự khác biệt.
 - Phải định nghĩa: cách tính IA, lưới ngưỡng Confidence, quy tắc precision khi không có dự đoán vượt ngưỡng (theo Jiang 2016: chỉ tính trên protein có ít nhất một dự đoán), và kết quả cho nhóm đánh giá rỗng (rõ ràng, không lỗi).
+- Quy ước nhóm rỗng (ticket 16, **nội bộ, chưa xác nhận với evaluator chính thức**): nhóm có protein nhưng không có dự đoán nào cho fmax = 0.0; nhóm (Knowledge group × Aspect) không có protein cho NaN; trung bình Aspect trong một Knowledge group chỉ lấy các Aspect có protein; Final score là NaN nếu bất kỳ Knowledge group nào không có protein (không bỏ qua nhóm thiếu), kèm `missing_groups`/`final_reason`. Báo cáo trên Cluster split chỉ trình bày `nk_mean`. Việc đối chiếu quy tắc nhóm rỗng với CAFA-evaluator đã ghim: bản đó không có Knowledge group hay Final score nên không quyết định được; chưa kiểm chứng (xem `docs/research/cafaeval-cross-check.md`, D9).
 
 **Pipeline seam (acceptance test thứ hai):**
 - Một lệnh nhận thư mục dữ liệu và cấu hình, tạo file submission. Kiểm thử trên bộ dữ liệu giả rất nhỏ.

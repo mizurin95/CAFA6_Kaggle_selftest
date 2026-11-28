@@ -6,7 +6,7 @@ Chạy predictor prior (tần suất term) qua toàn pipeline trên Cluster spli
 
 - Đây là **validation score nội bộ kiểu NK**, KHÔNG phải official score của CAFA 6, và không được so với leaderboard.
 - Train set chỉ có một mốc thời gian của Annotation, nên không có "known annotations". Mọi protein validation đều rơi vào nhóm **NK** (known rỗng). Không có điểm LK hay PK; muốn có cần Annotation ở hai thời điểm (ticket 11).
-- "nk_mean" là trung bình ba Aspect của Weighted F-max trong nhóm NK. Đây KHÔNG phải Final score chính thức (Final score cần cả ba Knowledge group).
+- "nk_mean" là trung bình ba Aspect của Weighted F-max trong nhóm NK. Đây là số tổng hợp duy nhất được báo trên Cluster split (chỉ có NK; Final score cần cả ba Knowledge group nên không báo).
 - Cluster split không loại hết leakage (ADR 0001), nhưng với prior (không nhìn sequence) leakage không ảnh hưởng điểm; số này chủ yếu là mốc tham chiếu cho các predictor sau.
 
 ## 1. Predictor prior làm gì

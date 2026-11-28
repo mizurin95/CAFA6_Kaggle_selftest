@@ -82,7 +82,7 @@ Trọng số thông tin bổ sung của một GO term so với parent, lưu tron
 _Avoid_: information content, weight, ic(f) (khi đặt tên thuật ngữ nội bộ)
 
 **Final score**:
-Điểm tổng hợp từ các Weighted F-max theo quy tắc CAFA 6: trung bình ba Aspect cho mỗi Knowledge group, rồi trung bình ba Knowledge group.
+Điểm tổng hợp từ các Weighted F-max theo quy tắc CAFA 6: trung bình ba Aspect cho mỗi Knowledge group, rồi trung bình ba Knowledge group. Là NaN nếu bất kỳ Knowledge group nào không có protein nào (không bỏ qua nhóm thiếu); quy ước nội bộ, chưa xác nhận với evaluator chính thức. Validation trên Cluster split chỉ có NK nên chỉ báo `nk_mean`, không báo Final score.
 _Avoid_: score (đứng một mình)
 
 ### Phương pháp và validation

@@ -6,8 +6,8 @@ Mô phỏng "protein đã có Annotation nhận thêm Annotation mới" bằng c
 
 - Đây là **mô phỏng gần đúng**, KHÔNG phải official PK score. Train set chỉ có một mốc thời gian của Annotation, nên ta không quan sát được Annotation xuất hiện sau deadline. Trường `validation_kind` trong experiment log ghi rõ điều này.
 - Annotation bị giấu là Annotation **đã tồn tại** (đã được curator/thực nghiệm xác nhận từ trước), không phải thứ mới sinh ra. Phân phối của chúng khác Annotation mới thật: Annotation mới thật có thể thiên về term cụ thể do công nghệ mới, thiên về một loại bằng chứng, hoặc khác theo loài. Ta không biết sai lệch này lớn đến đâu.
-- Con số dùng được để **so sánh các predictor với nhau** trên cùng một thiết kế holdout (predictor nào đoán term mới tốt hơn khi đã biết một phần), không dùng để dự báo điểm leaderboard hay Final score.
-- "mean" bên dưới là trung bình ba Aspect trong một group; **không** tính Final score vì ba group có định nghĩa mô phỏng khác nhau.
+- Con số dùng được để **so sánh các predictor với nhau** trên cùng một thiết kế holdout (predictor nào đoán term mới tốt hơn khi đã biết một phần), không dùng để dự báo điểm leaderboard.
+- "mean" bên dưới là trung bình ba Aspect trong một group; **không** gộp ba group thành một điểm tổng vì ba group có định nghĩa mô phỏng khác nhau.
 
 ## 1. Thiết kế holdout
 
@@ -89,7 +89,7 @@ Kết luận: phương pháp khả thi và có thông tin để so sánh tương
 
 ## 5. Experiment log
 
-Ba dòng JSON được append vào `artifacts/experiments/runs.jsonl` (cùng định dạng ticket 07: `git_commit`, `config`, `seed`, `fold_scheme`, `metric_averaging`, `results`, `runtime_seconds`, `validation_kind`, `label`, `timestamp`), `label` = `pk-random-f0.3`, `pk-specific-f0.3`, `pk-random-f0.5`. `validation_kind` = "approximate simulation by holding out Annotations of Train proteins (PK-like / LK-like) plus NK-style on the Cluster split; NOT the official PK score and not the official Final score". `results[avg][group]` có `fmax`, `fmax_std_over_folds`, `n_proteins_total`, `mean_over_aspects`, `results[avg].per_fold` có kết quả từng fold. Dòng `pk-random-f0.3` có thêm NK; hai dòng sau chạy `--no-nk` vì NK không phụ thuộc holdout (cùng số với dòng đầu).
+Ba dòng JSON được append vào `artifacts/experiments/runs.jsonl` (cùng định dạng ticket 07: `git_commit`, `config`, `seed`, `fold_scheme`, `metric_averaging`, `results`, `runtime_seconds`, `validation_kind`, `label`, `timestamp`), `label` = `pk-random-f0.3`, `pk-specific-f0.3`, `pk-random-f0.5`. `validation_kind` = "approximate simulation by holding out Annotations of Train proteins (PK-like / LK-like) plus NK-style on the Cluster split; NOT the official PK score and not an official score". `results[avg][group]` có `fmax`, `fmax_std_over_folds`, `n_proteins_total`, `mean_over_aspects`, `results[avg].per_fold` có kết quả từng fold. Dòng `pk-random-f0.3` có thêm NK; hai dòng sau chạy `--no-nk` vì NK không phụ thuộc holdout (cùng số với dòng đầu).
 
 ## 6. Chạy lại
 
