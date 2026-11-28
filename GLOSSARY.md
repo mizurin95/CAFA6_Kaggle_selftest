@@ -24,6 +24,10 @@ _Avoid_: subontology, namespace, BPO/CCO/MFO (trừ khi trích dẫn tài liệu
 Cặp (protein, GO term) trong `train_terms.tsv`, có bằng chứng thuộc các evidence code mà CAFA 6 chấp nhận (experimental/high-throughput, TAS, IC).
 _Avoid_: ground truth, nhãn
 
+**Known annotation**:
+Annotation của một protein đã tồn tại trước thời điểm đánh giá. Dùng để xác định Knowledge group và bị loại khỏi cả truth lẫn dự đoán của protein đó khi chấm điểm. Hai bản CAFA-evaluator (chuẩn và hỗ trợ PK) xử lý Known annotation khác nhau.
+_Avoid_: known terms, known annotations (chữ thường, không có định nghĩa riêng)
+
 **Label set**:
 Tập GO term của một protein sau khi Label propagation lên các ancestor hợp lệ; dùng làm training target.
 _Avoid_: ground truth (trong ngữ cảnh training), nhãn
