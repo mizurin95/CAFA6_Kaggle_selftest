@@ -68,6 +68,19 @@ def test_known_annotations_are_excluded_from_truth_and_predictions_for_PK():
     assert g.n_proteins == 1
 
 
+def test_remove_known_false_keeps_known_in_truth_and_predictions_but_groups_still_follow_known():
+    known = annots([("K", "M1"), ("K", "B1"), ("K", "C1")])
+    truth = annots([("K", "M2"), ("K", "B1"), ("K", "C1")])  # M2 implies M1, so MF truth = {M1, M2}
+    p = preds([("K", "M1", 0.9), ("K", "M3", 0.5)])
+    g = evaluate(p, truth, known, IA, GRAPH, remove_known=False).groups[("PK", "MF")]
+    # known kept: predicting M1 (weight 1) is right, M3 (weight 3) wrong, truth weight 1 + 2 = 3.
+    # tau<=0.5: P = 1/4, R = 1/3, F = 2/7; tau in (0.5, 0.9]: P = 1, R = 1/3, F = 0.5  <- max
+    assert g.fmax == pytest.approx(0.5)
+    assert g.n_proteins == 1
+    # default still removes known: same input scores 0.0 (see the test above)
+    assert evaluate(p, truth, known, IA, GRAPH).groups[("PK", "MF")].fmax == 0.0
+
+
 def test_LK_is_known_in_another_aspect_only_and_protein_with_two_known_aspects_is_not_PK_or_LK_for_them():
     known = annots([("L", "B1")])
     truth = annots([("L", "B1"), ("L", "M2")])
