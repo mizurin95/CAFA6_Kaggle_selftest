@@ -2,7 +2,7 @@
 import pytest
 
 from cafa6.ensemble.blend import AspectWeights
-from cafa6.ensemble.weights import select_weights
+from cafa6.ensemble.weights import cross_fitted_weights, select_weights
 
 
 def peaked(target_h, target_share):
@@ -39,7 +39,6 @@ def test_nan_scores_are_never_selected():
 
 
 # --- cross-fitted weights (ticket 18) ---------------------------------------------------------------
-from cafa6.ensemble.weights import cross_fitted_weights
 
 
 def test_cross_fitted_weights_of_a_fold_are_chosen_from_the_other_folds_only():
@@ -62,3 +61,8 @@ def test_cross_fitted_weights_score_each_fold_on_exactly_the_remaining_folds():
     calls = set()
     cross_fitted_weights([0, 1, 2], ["a"], lambda folds, w: calls.add(tuple(sorted(folds))) or w.homology)
     assert calls == {(1, 2), (0, 2), (0, 1)}
+
+
+def test_cross_fitting_needs_at_least_two_folds():
+    with pytest.raises(ValueError):
+        cross_fitted_weights([0], ["a"], lambda folds, w: 1.0)
