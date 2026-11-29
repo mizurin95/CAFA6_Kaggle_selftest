@@ -5,6 +5,7 @@ Kết hợp Homology transfer (ticket 08) với MLP trên embedding ESM2 và/ho�
 ## Đọc điểm này thế nào (giới hạn quan trọng)
 
 - Điểm chính là **validation nội bộ kiểu NK** trên Cluster split (known rỗng), KHÔNG phải official score CAFA 6 và không so với leaderboard. "nk_mean" là trung bình ba Aspect trong NK, là số tổng hợp duy nhất được báo trên Cluster split. Cluster split không loại hết leakage (ADR 0001); số tuyệt đối có thể lạc quan, **xếp hạng tương đối** giữa các cấu hình là phần đáng tin hơn.
+- Trọng số của các điểm này chọn trên một fold selector (mục 2), chỉ giảm selection bias và chưa phải nested validation độc lập, nên các điểm **có thể lạc quan**; ticket 18 (`18-cross-fitted-weights.md`) tính lại với trọng số cross-fitted làm đối chiếu và thấy chênh rất nhỏ.
 - Một seed (0), 5 fold, một lần chạy mỗi cấu hình. Các cấu hình dùng cùng fold nên so sánh **theo cặp từng fold** (mục 5) chặt hơn so sánh với std giữa fold.
 - Điểm PK-like / LK-like (mục 6) là **mô phỏng gần đúng** bằng cách giấu Annotation của ticket 11, không phải official PK score.
 - Các predictor ở đây không dùng known annotations của protein (chỉ nhìn sequence/embedding), nên không tận dụng được lợi thế thật của nhóm PK/LK.

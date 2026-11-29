@@ -37,7 +37,7 @@ Ticket 13 và doc 13/14 trước đây lẫn hai quy trình: các điểm ticket
 | Homology + MLP concat | 0.5204 -> 0.5215 | 0.3446 -> 0.3446 | 0.5061 -> 0.5060 | 0.4571 -> 0.4574 |
 | MLP trung bình ESM2, ProtT5 | 0.5086 -> 0.5089 | 0.3370 -> 0.3366 | 0.5049 -> 0.5049 | 0.4502 -> 0.4502 |
 
-Đọc: chênh `nk_mean` giữa hai quy trình nằm trong khoảng -0,0001 đến +0,0005 (macro và micro), nhỏ hơn rất nhiều so với std giữa fold (0,003-0,005) và so với khoảng cách giữa các cấu hình. Bản cũ **không** lạc quan đáng kể ở mức đo này, và thứ tự các cấu hình không đổi. Với `H+prott5`, trọng số cross-fitted giống nhau ở cả 5 fold (BP 0,6 / CC 0,5 / MF 0,6 cho Homology), trùng bộ trọng số triển khai ticket 14. Kết quả này chỉ nói selection bias của việc chọn trọng số (ít tham số: một trọng số mỗi Aspect) là nhỏ; nó không nói gì về leakage còn lại của Cluster split hay về điểm thật.
+Đọc: chênh `nk_mean` giữa hai quy trình nằm trong khoảng -0,0001 đến +0,0005 (macro và micro), nhỏ hơn rất nhiều so với std giữa fold (0,003-0,005) và so với khoảng cách giữa các cấu hình. Ở mức đo này không thấy dấu hiệu bản cũ lạc quan vì lựa chọn trọng số (chênh cỡ nhiễu), và thứ tự các cấu hình không đổi; đây là diễn giải từ chênh rất nhỏ, không phải bằng chứng bản cũ đúng. Với `H+prott5`, trọng số cross-fitted giống nhau ở cả 5 fold (BP 0,6 / CC 0,5 / MF 0,6 cho Homology), trùng bộ trọng số triển khai ticket 14. Kết quả này chỉ nói selection bias của việc chọn trọng số (ít tham số: một trọng số mỗi Aspect) là nhỏ; nó không nói gì về leakage còn lại của Cluster split hay về điểm thật.
 
 Bản cũ vẫn là tham chiếu và được gắn nhãn "có thể lạc quan" (chưa kiểm chứng độc lập); bản cross-fitted đứng cạnh nó, không thay thế.
 
@@ -52,5 +52,7 @@ Bản cũ vẫn là tham chiếu và được gắn nhãn "có thể lạc quan"
 python -m cafa6.ensemble.evaluate --sources esm2 prott5 --concat esm2_prott5 --weight-scheme cross_fitted \
   --crossfit-per-fold 1000 --pk-configs --label ensemble-5fold-crossfit --out-json artifacts/ensemble/eval_crossfit.json
 ```
+
+So sánh hai record: `python -m cafa6.ensemble.evaluate --mode compare --inputs ensemble-5fold ensemble-5fold-crossfit`.
 
 Kiểm thử: `tests/ensemble/test_weights.py` (trọng số của fold chỉ chọn từ các fold còn lại, trên hàm chấm có đỉnh tính tay), `tests/ensemble/test_crossfit.py` (đầu-cuối trên OOF tổng hợp: fold 0 chọn trọng số từ fold 1 và ngược lại; ghép tham chiếu với cross-fitted).
