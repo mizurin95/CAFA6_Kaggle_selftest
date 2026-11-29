@@ -6,7 +6,9 @@ APPROXIMATE PK-like / LK-like simulation (ticket 11 holdout).  Neither is the of
 Weight selection (never uses the scored fold): for scored fold k the weights of every Aspect are chosen
 on the *selector fold* s = (k + 1) mod 5, using a fixed random subset of `selector_size` proteins of
 fold s and its out-of-fold predictions (which come from models trained on the folds != s; fold k's
-labels were among their training data, but fold k's predictions play no role in the choice).  The
+labels were among their training data, but fold k's predictions play no role in the choice).  Ticket 18 adds `weight_scheme="cross_fitted"`: the weights of fold k are
+chosen on the pooled out-of-fold predictions of the other folds (selection bias reduced, not independent nested
+validation).  The
 chosen weights are then applied to ALL of fold k, which is scored.
 
 PK / LK: the holdout only changes what is scored, not what the predictors see, so the same out-of-fold
@@ -34,10 +36,13 @@ from cafa6.training.monitor import clean
 
 from .blend import AspectWeights, blend
 from .oof import load_oof, probs_to_frame
-from .weights import select_weights
+from .weights import cross_fitted_weights, select_weights
 
 VALIDATION_KIND = ("ensemble: internal NK-style validation on Cluster split (weights chosen on a separate selector fold), "
                    "plus approximate PK-like / LK-like simulation by Annotation holdout; NOT the official score")
+CROSS_FITTED_KIND = ("ensemble: internal NK-style validation on Cluster split (weights cross-fitted: each fold's weights chosen "
+                     "on the other folds' out-of-fold predictions; reduces selection bias only, not independent nested "
+                     "validation); NOT the official score")
 EMPTY_KNOWN = pd.DataFrame({"protein": [], "term": []})
 HOMOLOGY_AGGREGATION = "bitscore_vote"
 
@@ -126,6 +131,31 @@ def select_fold_weights(data: Data, fold: int, mlp_names, n_folds: int, selector
     return out, sel
 
 
+def select_cross_fitted(data: Data, fold_ids, mlp_names, per_fold: int, seed: int) -> dict:
+    """{scored fold: {Aspect: AspectWeights}}, each fold's weights chosen on the OTHER folds (ticket 18).
+
+    A fixed random subset of `per_fold` proteins of every fold (and its out-of-fold predictions) forms the
+    selector pool; the weights of scored fold k are chosen on the pool minus fold k's own subset.  Reduces
+    selection bias only: the out-of-fold models behind the other folds were trained on fold k's labels, so
+    this is not fully independent nested validation.
+    """
+    rng = np.random.default_rng(seed)
+    srcs, subsets = {}, {}
+    for f in sorted(fold_ids):
+        val = sorted(p for p in data.labels if data.folds.get(p) == f)
+        subsets[f] = set(rng.choice(val, size=min(per_fold, len(val)), replace=False).tolist())
+        srcs[f] = FoldSources(data, f, mlp_names, subsets[f])
+    out = {k: {} for k in fold_ids}
+    for aspect in ASPECTS:
+        def score_on(rest, w, aspect=aspect):
+            preds = pd.concat([srcs[f].blended(aspect, w) for f in rest], ignore_index=True)
+            truth = data.ann[data.ann["protein"].isin(set().union(*(subsets[f] for f in rest)))]
+            return aspect_fmax(preds, truth, data, aspect)
+        for k, w in cross_fitted_weights(sorted(fold_ids), list(mlp_names), score_on).items():
+            out[k][aspect] = w
+    return out
+
+
 class FrameSource:
     """Predictor over a pre-computed frame (so `predict_fold` can post-process it in shards)."""
 
@@ -204,13 +234,16 @@ def run(data_dir="Data", folds_file="artifacts/split/folds.tsv", hits_dir="artif
         oof_root="artifacts/ensemble/oof", log_path="artifacts/experiments/runs.jsonl",
         sources=("esm2", "prott5"), concat="esm2_prott5", fold_ids=(0, 1, 2, 3, 4), selector_size=3000,
         seed=0, pk_configs=None, pk_modes=("random", "specific"), pk_fraction=0.3, label="ensemble",
-        git_commit=None, out_json=None, record_it=True) -> dict:
+        git_commit=None, out_json=None, record_it=True, weight_scheme="selector", crossfit_per_fold=1000) -> dict:
     t0 = time.time()
     data = Data(data_dir, folds_file, hits_dir, oof_root)
     n_folds = len(set(data.folds.values()))
     configs = build_configs(list(sources), concat)
+    if weight_scheme == "cross_fitted":  # configs without chosen weights are identical to the reference run
+        configs = {c: v for c, v in configs.items() if v[2]}
     all_mlps = sorted({m for ms, _, _ in configs.values() for m in ms})
     per_fold, weights_log = {}, {}
+    cross_fitted_cache, fold_ids_all = {}, sorted(set(data.folds.values()))
     for k in fold_ids:
         tk = time.time()
         src = FoldSources(data, k, all_mlps)
@@ -225,7 +258,11 @@ def run(data_dir="Data", folds_file="artifacts/split/folds.tsv", hits_dir="artif
                 w = fixed_weights({mlps[0]: 1.0})
             elif selected:
                 key = tuple(mlps)
-                if key not in wcache:
+                if key not in wcache and weight_scheme == "cross_fitted":
+                    if key not in cross_fitted_cache:
+                        cross_fitted_cache[key] = select_cross_fitted(data, fold_ids_all, mlps, crossfit_per_fold, seed)
+                    wcache[key] = (cross_fitted_cache[key][k],)
+                elif key not in wcache:
                     wcache[key] = select_fold_weights(data, k, mlps, n_folds, selector_size, seed)
                 w = wcache[key][0]
                 if not use_h:  # MLP mixture only: keep the split chosen on the selector fold, drop Homology
@@ -248,20 +285,22 @@ def run(data_dir="Data", folds_file="artifacts/split/folds.tsv", hits_dir="artif
     if not record_it:
         return {"per_fold": per_fold}
     return build_record(per_fold, configs, fold_ids, sources, concat, selector_size, seed, pk_modes, pk_fraction, label,
-                    log_path, git_commit, time.time() - t0, n_folds)
+                    log_path, git_commit, time.time() - t0, n_folds, weight_scheme, crossfit_per_fold)
 
 
 def build_record(per_fold, configs, fold_ids, sources, concat, selector_size, seed, pk_modes, pk_fraction, label,
-             log_path, git_commit, runtime, n_folds) -> dict:
+             log_path, git_commit, runtime, n_folds, weight_scheme="selector", crossfit_per_fold=None) -> dict:
     record = summarise(per_fold, configs, fold_ids)
     record.update({"kind": "ensemble", "label": label, "seed": seed,
                    "config": {"sources": list(sources), "concat": concat, "selector_size": selector_size,
-                              "selector_fold": "(k + 1) mod n_folds", "homology_aggregation": HOMOLOGY_AGGREGATION,
-                              "max_terms": 1500, "ancestor_policy": "keep_ancestors", "pk_modes": list(pk_modes),
+                              "weight_scheme": weight_scheme,
+                              **({"crossfit_per_fold": crossfit_per_fold, "weights_chosen_on": "the other folds' out-of-fold predictions"}
+                                 if weight_scheme == "cross_fitted" else {"selector_fold": "(k + 1) mod n_folds"}), "homology_aggregation": HOMOLOGY_AGGREGATION,
+                              "max_terms": 1500, "ancestor_policy": "keep_ancestors", "significant_figures": 3, "pk_modes": list(pk_modes),
                               "pk_fraction": pk_fraction, "rule": "blend w_h*H + sum w_m*M; no-hit protein -> MLP alone",
                               "folds": list(fold_ids)},
                    "fold_scheme": {"n_folds": n_folds, "kind": "cluster split (MMseqs2), OOF predictions"},
-                   "metric_averaging": list(AVERAGINGS), "validation_kind": VALIDATION_KIND,
+                   "metric_averaging": list(AVERAGINGS), "validation_kind": CROSS_FITTED_KIND if weight_scheme == "cross_fitted" else VALIDATION_KIND,
                    "runtime_seconds": runtime,
                    "peak_ram_gib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20,
                    "git_commit": git_commit or current_git_commit(), "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
@@ -297,6 +336,21 @@ def summarise(per_fold: dict, configs: dict, fold_ids) -> dict:
             "weights": {cname: {int(k): per_fold[k][cname]["weights"] for k in fold_ids} for cname in configs},
             "terms_dropped_by_cap": {cname: int(sum(per_fold[k][cname]["terms_dropped_by_cap"] for k in fold_ids))
                                      for cname in configs}}
+
+
+def compare_records(reference: dict, cross_fitted: dict) -> list:
+    """Side by side: (averaging, config, {Aspect: (reference, cross-fitted)}, (nk_mean ref, nk_mean cross-fitted)).
+
+    Only configs present in both records (the cross-fitted run covers the configs whose weights are chosen).
+    """
+    rows = []
+    for avg, cfgs in cross_fitted["results"].items():
+        for cname, new in cfgs.items():
+            old = reference["results"][avg].get(cname)
+            if old is not None:
+                rows.append((avg, cname, {a: (old["fmax"][a], new["fmax"][a]) for a in ASPECTS},
+                             (old["nk_mean"], new["nk_mean"])))
+    return rows
 
 
 def policy_comparison(config_sources, data_dir="Data", folds_file="artifacts/split/folds.tsv",
@@ -346,6 +400,8 @@ def main(argv=None) -> int:
     ap.add_argument("--pk-configs", nargs="*", default=None, help="configs also scored on PK/LK-like (default all)")
     ap.add_argument("--caps", nargs="+", type=int, default=[1500, 300, 100, 50])
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--weight-scheme", choices=("selector", "cross_fitted"), default="selector")
+    ap.add_argument("--crossfit-per-fold", type=int, default=1000)
     ap.add_argument("--label", default="ensemble")
     ap.add_argument("--out-json", default=None)
     ap.add_argument("--git-commit", default=None)
@@ -356,15 +412,18 @@ def main(argv=None) -> int:
             per_fold.update({int(k): v for k, v in json.loads(Path(f).read_text()).items()})
         fold_ids = sorted(per_fold)
         configs = build_configs(list(args.sources), args.concat or None)
+        if args.weight_scheme == "cross_fitted":
+            configs = {c: v for c, v in configs.items() if v[2]}
         rec = build_record(per_fold, configs, fold_ids, args.sources, args.concat, args.selector_size, args.seed, ("random", "specific"),
-                       0.3, args.label, args.log, args.git_commit, 0.0, 5)
+                       0.3, args.label, args.log, args.git_commit, 0.0, 5, args.weight_scheme, args.crossfit_per_fold)
         for avg in AVERAGINGS:
             for c, r in rec["results"][avg].items():
                 print(avg, c, {k: round(v, 4) for k, v in r["fmax"].items()}, round(r["nk_mean"], 4))
     elif args.mode == "run":
         rec = run(args.data_dir, args.folds_file, args.hits_dir, args.oof_root, args.log, tuple(args.sources), args.concat or None,
                   tuple(args.folds), args.selector_size, args.seed, args.pk_configs, label=args.label, git_commit=args.git_commit,
-                  out_json=args.out_json, record_it=not args.no_record)
+                  out_json=args.out_json, record_it=not args.no_record, weight_scheme=args.weight_scheme,
+                  crossfit_per_fold=args.crossfit_per_fold)
         for avg in AVERAGINGS if "results" in rec else ():
             for c, r in rec["results"][avg].items():
                 print(avg, c, {k: round(v, 4) for k, v in r["fmax"].items()}, round(r["nk_mean"], 4))
