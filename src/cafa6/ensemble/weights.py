@@ -46,3 +46,19 @@ def select_weights(score_fn: Callable[[AspectWeights], float], mlp_names: Sequen
         share = _argmax(shares, lambda s: score_fn(AspectWeights(0.0, mlp_weights(names, 1.0, s))))
     cands = [AspectWeights(h, mlp_weights(names, 1.0 - h, share)) for h in homology_grid]
     return _argmax(cands, score_fn)
+
+
+def cross_fitted_weights(fold_ids: Sequence[int], mlp_names: Sequence[str],
+                         score_on: Callable[[Sequence[int], AspectWeights], float], **grids) -> dict:
+    """Cross-fitted weights (ticket 18): the weights of scored fold k are chosen on the other folds only.
+
+    `score_on(selector_folds, AspectWeights) -> float` scores a weight setting on the pooled
+    out-of-fold predictions of `selector_folds`.  Returns {fold: AspectWeights}.  This only removes the
+    scored fold's own proteins from the choice; it is not fully independent nested validation (the
+    out-of-fold models behind the selector folds were trained on fold k's labels).
+    """
+    folds = list(fold_ids)
+    if len(folds) < 2:
+        raise ValueError("cross-fitting needs at least two folds")
+    return {k: select_weights(lambda w, rest=[f for f in folds if f != k]: score_on(rest, w), mlp_names, **grids)
+            for k in folds}

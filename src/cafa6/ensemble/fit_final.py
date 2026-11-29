@@ -7,7 +7,8 @@
 `weights` pools a fixed random subset of every fold's out-of-fold predictions (selector_size proteins per fold)
 and chooses the per-Aspect weights on it with the same search as in the evaluation; writes
 artifacts/ensemble/weights_<sources>.json.  These pooled weights are what ticket 14 uses with models trained
-on the whole Train set; the validation numbers of the report use the nested selector-fold weights instead.
+on the whole Train set; the validation numbers of the report use selector-fold weights (ticket 13) or cross-fitted weights (ticket 18)
+instead; neither is fully independent nested validation.
 """
 from __future__ import annotations
 

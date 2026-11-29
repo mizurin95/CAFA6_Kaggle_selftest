@@ -1,6 +1,6 @@
 # Ticket 13: Ensemble của Homology transfer và MLP trên embedding
 
-Kết hợp Homology transfer (ticket 08) với MLP trên embedding ESM2 và/hoặc ProtT5 (ticket 10, 12) bằng trung bình có trọng số theo từng Aspect; trọng số chọn trên một fold selector riêng; kết quả đi qua `cafa6.postprocess` (Prediction propagation + giới hạn 1.500 term). Code: `src/cafa6/ensemble/`, test: `tests/ensemble/`.
+Kết hợp Homology transfer (ticket 08) với MLP trên embedding ESM2 và/hoặc ProtT5 (ticket 10, 12) bằng trung bình có trọng số theo từng Aspect; trọng số cho các điểm báo cáo chọn trên một fold selector riêng (trọng số triển khai ticket 14 chọn trên 5.000 protein OOF gộp, mục 2); kết quả đi qua `cafa6.postprocess` (Prediction propagation + giới hạn 1.500 term). Code: `src/cafa6/ensemble/`, test: `tests/ensemble/`.
 
 ## Đọc điểm này thế nào (giới hạn quan trọng)
 
@@ -24,7 +24,7 @@ Với một Aspect, trọng số `w_h` (Homology transfer) và `w_m` cho mỗi M
 - Dự đoán out-of-fold của fold `s` đến từ mô hình huấn luyện trên các fold khác `s` (trong đó có `k`): nhãn fold `k` có mặt trong dữ liệu huấn luyện của mô hình tạo ra dự đoán trên `s`, nhưng dự đoán của fold `k` không tham gia chọn. Đây là mức nested tối thiểu; chưa làm nested hoàn toàn (huấn luyện lại MLP loại cả `k` và `s`).
 - Tìm kiếm là lưới xác định, hai bước (`weights.py`): (1) nếu có hai MLP, chọn tỉ lệ giữa chúng trong {0; 0,25; 0,5; 0,75; 1} trên hỗn hợp MLP riêng (không homology); (2) chọn `w_h` trong {0; 0,1; ...; 1} với trọng số MLP = `(1 - w_h)` nhân tỉ lệ. Tiêu chí: Weighted F-max macro của Aspect đó trên tập selector. Hòa thì lấy `w_h` nhỏ hơn. Mỗi Aspect chọn riêng.
 - Trọng số chọn được rất ổn định giữa 5 fold (bảng đầy đủ trong experiment log, `weights`): với `H+esm2+prott5`, `w_h` = BP 0,6-0,7, MF 0,5-0,6, CC 0,3-0,4; trong phần MLP, ProtT5 chiếm khoảng 3/4 ở BP và CC, bằng ESM2 ở MF.
-- **Trọng số cho ticket 14** (mô hình huấn luyện trên cả Train set): gộp 1.000 protein ngẫu nhiên mỗi fold (5.000 protein, dự đoán out-of-fold) rồi chạy cùng tìm kiếm (`python -m cafa6.ensemble.fit_final weights`). Số này **không** dùng để báo điểm (tập chọn và các fold chấm chồng nhau), chỉ để triển khai:
+- **Trọng số cho ticket 14** (mô hình huấn luyện trên cả Train set): gộp 1.000 protein ngẫu nhiên mỗi fold (5.000 protein, dự đoán out-of-fold) rồi chạy cùng tìm kiếm (`python -m cafa6.ensemble.fit_final weights`). **Đây là quy trình thứ hai, khác với bảng điểm ở mục 4-6** (các điểm đó dùng trọng số fold selector ở trên). Lý do tách: để triển khai cần một bộ trọng số duy nhất dùng mọi fold; nhưng tập 5.000 protein chồng lên các fold được chấm, nên bộ này **không** dùng để báo điểm, và điểm mục 4-6 không phải điểm của bộ trọng số đã triển khai. Cả hai cách chỉ giảm selection bias, chưa phải nested validation độc lập (xem ticket 18, `18-cross-fitted-weights.md`):
   - `H+esm2+prott5`: BP w_h 0,6 (esm2 0,1 / prott5 0,3); CC w_h 0,4 (0,15 / 0,45); MF w_h 0,6 (0,2 / 0,2);
   - `H+prott5`: BP 0,6 / 0,4; CC 0,5 / 0,5; MF 0,6 / 0,4 (file `artifacts/ensemble/weights_prott5.json`; ba nguồn ở `weights_esm2+prott5.json`).
 
