@@ -138,12 +138,16 @@ def _empty() -> GroupScore:
 
 def evaluate(predictions: pd.DataFrame, truth: pd.DataFrame, known: pd.DataFrame,
              ia: Mapping[str, float], graph: GoGraph,
-             thresholds: np.ndarray = DEFAULT_THRESHOLDS, averaging: str = "macro") -> MetricResult:
+             thresholds: np.ndarray = DEFAULT_THRESHOLDS, averaging: str = "macro",
+             remove_known: bool = True) -> MetricResult:
     """Weighted F-max for every (Knowledge group, Aspect) plus per-group means and Final score.
 
     averaging="macro" (default, Jiang 2016) averages precision / recall per protein;
     averaging="micro" pools the weighted sums over the proteins of the group (cafaeval's
     `f_micro_w`: P = sum TP / sum predicted, R = sum TP / sum truth).
+
+    remove_known=False (ticket 19): `known` still decides the Knowledge group, but known terms
+    stay in truth and predictions instead of being removed (the other Known-annotation treatment).
     """
     if averaging not in ("macro", "micro"):
         raise ValueError(f"averaging must be 'macro' or 'micro', got {averaging!r}")
@@ -208,7 +212,7 @@ def evaluate(predictions: pd.DataFrame, truth: pd.DataFrame, known: pd.DataFrame
         ai = aspect_pos[a_name]
         t_asp = truth_keys[term_aspect[truth_keys % n_terms] == ai] if len(truth_keys) else truth_keys
         k_asp = known_keys[term_aspect[known_keys % n_terms] == ai] if len(known_keys) else known_keys
-        t_new = t_asp[~_member(t_asp, k_asp)]
+        t_new = t_asp[~_member(t_asp, k_asp)] if remove_known else t_asp
         tw = np.bincount(t_new // n_terms, weights=ia_arr[t_new % n_terms], minlength=n_prot)
         evaluable = tw > 0
         has_a = (known_bits >> ai) & 1 == 1
@@ -234,7 +238,8 @@ def evaluate(predictions: pd.DataFrame, truth: pd.DataFrame, known: pd.DataFrame
             s = ps[start:end][rep]
             keep = term_aspect[anc] == ai
             key = p * n_terms + anc
-            keep &= ~_member(key, k_asp)
+            if remove_known:
+                keep &= ~_member(key, k_asp)
             key, s = key[keep], s[keep]
             o = np.argsort(key, kind="stable")
             key, s = key[o], s[o]
