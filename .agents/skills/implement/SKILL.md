@@ -15,3 +15,7 @@ Run typechecking regularly, single test files regularly, and the full test suite
 Once done, call the Skill tool with "code-review" to review the work.
 
 Commit your work to the current branch.
+
+## Hand-off
+
+When another agent is waiting for your report, report once the work is **completed**: every process you started has finished (no background job still running), the required tests pass, the change is committed, and `git status` is clean except for permitted artifacts. Say which of these you could not meet and why.
