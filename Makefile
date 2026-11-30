@@ -57,7 +57,7 @@ CONFIG     ?= configs/ticket14_ensemble.json
 OUT        ?= artifacts/test_superset/submission.tsv
 THREADS    ?= 4
 SPLIT_SEED ?= 0
-RUN = docker run --rm $(GPU) --shm-size=8g --ulimit nofile=65536 \
+RUN = docker run --rm $(GPU) --shm-size=8g --ulimit nofile=65536 -e PYTHONPATH=/workspace/src \
 	  -v $(MAIN)/Data:/workspace/Data:ro -v $(CURDIR)/src:/workspace/src -v $(CURDIR)/configs:/workspace/configs:ro \
 	  -v $(MAIN)/artifacts:/workspace/artifacts -v $(CURDIR)/pyproject.toml:/workspace/pyproject.toml \
 	  -v cafa6-cache:/cache $(IMAGE)
