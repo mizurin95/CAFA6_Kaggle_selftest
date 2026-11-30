@@ -104,6 +104,34 @@ Mỗi bước chạy lặp lại được (deterministic) và được kiểm tr
 - **Môi trường chạy:** trong container `cafa6` (máy host chưa có pandas). Dùng pytest.
 - **Prior art:** chưa có test nào trong repo; đây là bộ test đầu tiên.
 
+## Đối chiếu sau tickets 15-20 (ticket 21)
+
+Phần này ghi những gì đã làm so với spec ban đầu; không thay đổi acceptance criteria ở trên.
+
+**Đáp ứng user story**
+- US1 (một lệnh tạo submission từ `Data/`) được đáp ứng bằng `make submission` (ticket 20): chạy tuần tự Cluster split, trích embedding ProtT5, DIAMOND, MLP out-of-fold, `fit_final`, trọng số, DIAMOND Test superset rồi `python -m cafa6.submission --predictor ...` (tự chạy `validate_submission`). Không có module orchestrator mới. Integration smoke test (`tests/integration/test_pipeline_smoke.py`) chạy pipeline thật trên khoảng 50 protein synthetic với embedding giả, DIAMOND thật và MLP thật; việc trích embedding ProtT5 thật KHÔNG thuộc smoke test (có test extractor riêng). Target chưa chạy trên `Data/` thật (thuộc ticket 22).
+
+**Tính năng ngoài acceptance criteria chính nhưng được giữ** (không phải yêu cầu của spec, có thể bỏ mà không vi phạm spec):
+- Averaging `micro` bên cạnh `macro` (chính theo Jiang 2016); `micro` dùng để đối chiếu với cafaeval (`f_micro_w`). Chỉ so macro với macro, micro với micro.
+- Ablation ancestor policy ở nhiều cap (ticket 07: 1.500, 300, 40, 15 và prior 3.500 term; ticket 13, fold 0: 1.500, 300, 100, 50). Với prior (ticket 07) hai policy `keep_ancestors` và `drop_branch` cho điểm giống hệt từng chữ số, nên dữ liệu không phân biệt được chúng; mặc định `keep_ancestors` được giữ vì bảo đảm lý thuyết (không có term mồ côi), không phải vì thắng số liệu. Với ensemble (ticket 13) chênh lệch không quá 0,0008 và không nhất quán dấu, vẫn giữ `keep_ancestors`.
+- Biến thể `concat` (nối embedding ESM2 + ProtT5; ticket 12, 13): chỉ thêm khoảng 0,001 so với ProtT5 riêng, không dùng cho submission.
+- Makefile an toàn với git worktree (`MAIN` lấy từ `git rev-parse --git-common-dir`, `Data/` và `artifacts/` untracked nằm ở checkout chính và được mount chung).
+- PK check của ticket 13 (PK-like và LK-like, mô phỏng gần đúng của ticket 11) **chỉ là báo cáo**: trọng số ensemble được chọn trên NK và không được điều chỉnh bằng điểm PK-like/LK-like.
+
+**Trọng số ensemble** (ticket 13, 14, 18): có hai quy trình khác nhau. Điểm báo ở ticket 13 dùng trọng số chọn trên fold selector `(k+1) mod 5` (3.000 protein) áp cho fold `k`. Trọng số triển khai cho ticket 14 (`artifacts/ensemble/weights_*.json`) chọn trên 5.000 protein OOF gộp (1.000 mỗi fold), chồng lên các fold được chấm nên không dùng để báo điểm. Ticket 18 báo thêm điểm với cross-fitted weights (nk_mean macro khác tham chiếu không quá 0,0003; micro -0,0001 đến +0,0005); đây chỉ giảm selection bias, chưa phải nested validation độc lập. Mọi điểm đó là validation nội bộ kiểu NK trên Cluster split, không phải official score.
+
+**Quy ước nội bộ** (chưa xác nhận với evaluator chính thức):
+- Ticket 16: quy ước Final score và nhóm rỗng như mô tả ở mục Metric seam (Final score NaN nếu thiếu Knowledge group; fmax 0.0 cho nhóm có protein mà không có dự đoán; NaN cho nhóm không có protein).
+- Ticket 17: Confidence làm tròn 3 chữ số có nghĩa (không phải 3 chữ số thập phân), ghi dạng thập phân thường (`0.000123`, không `1.23e-04`), không đặt sàn Confidence, không có giá trị 0; làm tròn chạy sau Prediction propagation và đơn điệu nên parent >= child còn nguyên. Điểm validation của ticket 10-13 dùng làm tròn 3 chữ số thập phân cũ, nên không so sánh tuyệt đối với điểm chạy lại.
+
+**Chưa kiểm chứng** (không đoán):
+- Giới hạn kích thước file của Kaggle: file Test superset ước tính khoảng 3,05 GB (2,84 GiB) sau ticket 17 (file hiện có 2,69 GiB, chưa tạo lại; ticket 22); giới hạn chưa đọc được từ Kaggle (`docs/experiments/17-rounding.md`).
+- Evaluator chính thức có loại Known annotation khỏi điểm hay không. ADR 0002 phụ thuộc vào giả định này.
+
+**ADR 0002 (loại self-hit)** sau ticket 19: vẫn `accepted`, quyết định loại self-hit được giữ nguyên. Thử nghiệm trên validation PK-like gần đúng (chỉ Homology transfer, chưa thử ensemble) cho thấy khi loại Known annotation khỏi điểm thì giữ self-hit không tăng điểm (`bitscore_vote` giảm 0,006-0,017 macro), còn khi không loại Known thì giữ self-hit tăng rất mạnh; vì vậy quyết định phụ thuộc vào điều chưa kiểm chứng ở trên. Xem `docs/experiments/19-self-hit-pk.md`.
+
+**Quyết định còn mở** (đã có số liệu, xem tài liệu thí nghiệm): chọn embedding (ticket 12, 13: ProtT5 trước; submission ticket 14 dùng `Homology + MLP(ProtT5)`); kích thước Target vocabulary (ticket 10; ensemble dùng K MF 3.000 / BP 3.000 / CC 1.500); phương pháp validation PK (ticket 11: Annotation holdout gần đúng).
+
 ## Out of Scope
 
 - Dự đoán `Text` (không chấm trong lúc thi, không có giải).
