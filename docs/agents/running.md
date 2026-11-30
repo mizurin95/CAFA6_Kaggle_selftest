@@ -8,4 +8,4 @@ Everything executes in Docker; the host has no project Python environment.
 - **Files written by containers belong to root.** To write as yourself run `make fix-perms` once, then `make test USER_FLAG="--user $(id -u):$(id -g)"`.
 - **Experiment reports**: `docs/experiments/NN-*.md` for ticket NN. Tickets and spec: `.scratch/cafa6-pipeline/`.
 - **Run log**: `artifacts/experiments/runs.jsonl`, append-only and outside git. `git_commit` ends in `-dirty` when tracked files were uncommitted at run time. SHAs recorded before the history rewrite map to current ones in `docs/sha-mapping.md`.
-- **Kaggle rules**: `docs/research/kaggle-rules.md` (unverified items are marked).
+- **Kaggle rules**: `docs/research/kaggle-rules.md` (sources and verification dates; items still unconfirmed are marked).

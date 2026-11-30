@@ -124,9 +124,9 @@ Phần này ghi những gì đã làm so với spec ban đầu; không thay đ�
 - Ticket 16: quy ước Final score và nhóm rỗng như mô tả ở mục Metric seam (Final score NaN nếu thiếu Knowledge group; fmax 0.0 cho nhóm có protein mà không có dự đoán; NaN cho nhóm không có protein).
 - Ticket 17: Confidence làm tròn 3 chữ số có nghĩa (không phải 3 chữ số thập phân), ghi dạng thập phân thường (`0.000123`, không `1.23e-04`), không đặt sàn Confidence, không có giá trị 0; làm tròn chạy sau Prediction propagation và đơn điệu nên parent >= child còn nguyên. Điểm validation của ticket 10-13 dùng làm tròn 3 chữ số thập phân cũ, nên không so sánh tuyệt đối với điểm chạy lại.
 
-**Chưa kiểm chứng** (không đoán):
-- Giới hạn kích thước file của Kaggle: file Test superset ước tính khoảng 3,05 GB (2,84 GiB) sau ticket 17 (file hiện có 2,69 GiB, chưa tạo lại; ticket 22); giới hạn chưa đọc được từ Kaggle (`docs/experiments/17-rounding.md`).
-- Evaluator chính thức có loại Known annotation khỏi điểm hay không. ADR 0002 phụ thuộc vào giả định này.
+**Đã xác minh một phần (2026-11-30, `docs/research/kaggle-rules.md`):**
+- Giới hạn kích thước file: giới hạn mặc định của Kaggle là 20 GB (Kaggle Staff); file Test superset 2,84 GiB (ticket 22) nằm dưới mức đó. Quy định riêng của CAFA 6 chưa xác lập được.
+- Evaluator chính thức: Competition Host xác nhận CAFA-evaluator-PK, có tham số `-known` để loại Known annotation; cấu hình của lần chấm thật chưa được kiểm tra độc lập. ADR 0002 phụ thuộc vào điều này.
 
 **ADR 0002 (loại self-hit)** sau ticket 19: vẫn `accepted`, quyết định loại self-hit được giữ nguyên. Thử nghiệm trên validation PK-like gần đúng (chỉ Homology transfer, chưa thử ensemble) cho thấy khi loại Known annotation khỏi điểm thì giữ self-hit không tăng điểm (`bitscore_vote` giảm 0,006-0,017 macro), còn khi không loại Known thì giữ self-hit tăng rất mạnh; vì vậy quyết định phụ thuộc vào điều chưa kiểm chứng ở trên. Xem `docs/experiments/19-self-hit-pk.md`.
 

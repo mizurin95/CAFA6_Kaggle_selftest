@@ -60,9 +60,9 @@ GLOSSARY.md        # ngôn ngữ chung của dự án
 - [CODING_STANDARDS.md](CODING_STANDARDS.md): quy ước cho phần review.
 - `.scratch/cafa6-pipeline/`: spec và các ticket.
 
-## Chưa kiểm chứng
+## Điều đã và chưa xác minh
 
-- Evaluator chính thức có loại Known annotation hay không (ADR 0002 dựa trên giả định có).
-- Giới hạn kích thước file submission của Kaggle (file hiện tại khoảng 2,84 GiB).
+- Evaluator chính thức là CAFA-evaluator-PK (Competition Host xác nhận) và có cơ chế loại Known annotation; cấu hình của lần chấm thật chưa được kiểm tra độc lập (ADR 0002 dựa trên điều này).
+- Giới hạn kích thước file submission mặc định của Kaggle là 20 GB (Kaggle Staff); file hiện tại khoảng 2,84 GiB nằm dưới mức đó. Quy định riêng của CAFA 6 chưa xác lập được.
 
-Hai mục này được theo dõi trong [docs/research/kaggle-rules.md](docs/research/kaggle-rules.md).
+Nguồn và ngày xác minh: [docs/research/kaggle-rules.md](docs/research/kaggle-rules.md).

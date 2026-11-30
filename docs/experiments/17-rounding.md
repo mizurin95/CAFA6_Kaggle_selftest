@@ -22,6 +22,8 @@ Confidence nhỏ nhất trong mẫu mới 0,000315; tối đa 8 ký tự; `valid
 
 Ước tính file cuối: file ticket 14 là 2.892.316.319 byte (2,69 GiB) x 1,054 = khoảng 3,05 GB (2,84 GiB). Sai số do mẫu nhỏ: mẫu nặng hơn trung bình toàn bộ khoảng 1% mỗi protein, nên dùng tỉ lệ cũ/mới thay vì byte/protein tuyệt đối. Chưa chạy lại toàn bộ Test superset (ticket 22).
 
-## Giới hạn kích thước của Kaggle: CHƯA KIỂM CHỨNG
+## Giới hạn kích thước của Kaggle
+
+**Cập nhật 2026-11-30:** Kaggle Staff xác nhận giới hạn mặc định 20 GB; chưa xác lập được quy định riêng của CAFA 6 (`docs/research/kaggle-rules.md`). Phần dưới là tình trạng lúc viết ticket 17.
 
 Các trang Rules/Evaluation của cuộc thi trên Kaggle là trang render bằng JavaScript; WebFetch chỉ trả về tiêu đề, không có nội dung. Tìm kiếm web không thấy giới hạn chính thức. Chỉ có một bài blog (nguồn thứ cấp, không phải quy định) nhắc tới file submission 3,7 GB cho CAFA 6, gợi ý rằng file cỡ đó từng được chấp nhận. Việc cần làm: chủ dự án đọc tab Rules/Data/Evaluation trên Kaggle (`kaggle.com/competitions/cafa-6-protein-function-prediction`) trước ticket 22. Nếu có giới hạn thấp hơn 3,05 GB, cần cắt `max_terms` hoặc bớt dòng Confidence nhỏ (quyết định hiện tại: không đặt sàn).
