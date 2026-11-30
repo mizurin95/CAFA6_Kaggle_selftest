@@ -61,4 +61,27 @@ File: `artifacts/test_superset/submission.tsv` (ngoài git). Exit code đọc tr
 - Không có điểm trên Test superset; không biết file sẽ được chấm ra sao ngoài việc nó hợp lệ về định dạng.
 - Chưa thử nộp Kaggle (phụ thuộc cuộc thi còn mở).
 - Một seed; trọng số chọn cho NK, không tối ưu riêng cho PK/LK; chưa kiểm chứng việc bỏ self-hit tốt hơn hay kém hơn giữ self-hit trên điểm thật (không có nhãn để đo).
-- File 2,69 GiB và 120,6 triệu dòng: mỗi protein trung bình 538 dòng (sau propagation, tới 1.500). Kích thước Kaggle cho phép chưa được kiểm tra ở đây và vẫn CHƯA KIỂM CHỨNG sau ticket 17; với làm tròn 3 chữ số có nghĩa file ước tính khoảng 3,05 GB (2,84 GiB), file này (2,69 GiB) chưa được tạo lại (ticket 22). Doc này mô tả file làm tròn 3 chữ số thập phân của lúc chạy (ticket 14); làm tròn hiện hành xem `17-rounding.md`.
+- File ticket 14 (2,69 GiB, 3 chữ số thập phân) và 120,6 triệu dòng: mỗi protein trung bình 538 dòng (sau propagation, tới 1.500). Giới hạn kích thước của Kaggle vẫn CHƯA KIỂM CHỨNG (xem `17-rounding.md`). Doc này mô tả file làm tròn 3 chữ số thập phân của lúc chạy ticket 14; file làm tròn hiện hành là mục 8.
+
+## 8. Tạo lại với làm tròn 3 chữ số có nghĩa (ticket 22)
+
+Việc nộp Kaggle vẫn phụ thuộc cuộc thi còn mở; **ticket 22 KHÔNG thử nộp**, file chỉ nằm cục bộ. Kích thước Kaggle cho phép vẫn **CHƯA KIỂM CHỨNG** (không có nguồn chính thức; xem `17-rounding.md`).
+
+**Tái dùng, không chạy lại**: embedding ProtT5 (`artifacts/embeddings/test_prott5`), MLP `artifacts/ensemble/models/prott5.pt`, `weights_prott5.json`, và `artifacts/test_superset/hits.tsv.gz` (DIAMOND, tạo 24/11 với `drop_self_hits`, `-k 51`, giữ 50 hit, tức chính sách ADR 0002 giữ nguyên sau ticket 19). Mã homology/testsuperset từ ticket 14 chỉ đổi tên biến và thêm timeout ở `DiamondSearcher._run` (không đổi hành vi), nên hits không cũ. Chỉ chạy lại bước submission (đọc dự đoán thô, propagation, làm tròn, ghi, validate). Không huấn luyện lại, không tính lại embedding.
+
+Lệnh (container `--memory 4g --cpus 4 --gpus all`, `-e PYTHONPATH=/workspace/src`): `python -m cafa6.submission --data-dir Data --output artifacts/test_superset/submission_sig3.tsv --config configs/ticket14_ensemble.json --predictor cafa6.testsuperset:build_ensemble_predictor`. File mới ghi ở đường dẫn riêng; file cũ `submission.tsv` giữ nguyên chờ chủ dự án quyết định.
+
+| mục | ticket 14 (cũ) | ticket 22 (mới) |
+|---|---|---|
+| dòng | 120.589.755 | 120.590.430 (+675) |
+| protein | 224.309 | 224.309 (cùng tập) |
+| kích thước | 2.892.316.319 byte (2,69 GiB) | 3.048.864.431 byte (2,84 GiB), +5,4% |
+| dòng mỗi protein | min 49, trung vị 432, TB 537,6, max 1.500 | min 49, trung vị 432, TB 537,6, max 1.500 |
+| protein chạm cap 1.500 | 6.228 | 6.229 |
+| Confidence trung vị / p90 / p99 | 0,011 / 0,141 / 0,681 | 0,0114 / 0,141 / 0,681 (mẫu 2% dòng) |
+| thời gian | ghi 543,8 s; tổng 803,9 s | ghi 556,5 s; tổng khoảng 840 s (gồm validator) |
+
+- `validate_submission`: **exit code 0, không có vấn đề** (đọc từ mã thoát của `cafa6.submission`). Kiểm tra độc lập bằng pandas: đủ 224.309 protein, tối đa 1.500 dòng mỗi protein, không có Confidence <= 0 hay > 1, mọi giá trị là số thập phân thường (không số mũ), tối đa 3 chữ số có nghĩa.
+- Khác biệt theo protein: chỉ 24 protein đổi số dòng (+675 dòng tổng, 4 đến 161 dòng mỗi protein), do dòng Confidence < 0,0005 không còn bị bỏ vì làm tròn ra 0. 224.285 protein còn lại giữ số dòng.
+- Kích thước 3,05 GB (2,84 GiB) khớp ước tính ticket 17 (khoảng 3,05 GB). Đối chiếu với giới hạn Kaggle không làm được vì giới hạn chưa kiểm chứng; chủ dự án cần đọc Rules/Data trên Kaggle. Nếu giới hạn thấp hơn, cắt `max_terms` hoặc bỏ dòng Confidence nhỏ.
+- Phát hiện phụ: `make submission` thiếu `PYTHONPATH=/workspace/src` trong `RUN` (container không cài `cafa6`, `python -m cafa6...` lỗi `ModuleNotFoundError`); đã sửa trong Makefile.
