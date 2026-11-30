@@ -27,5 +27,49 @@ test:
 	docker run --rm $(GPU) --shm-size=8g \
 	  -v $(MAIN)/Data:/workspace/Data:ro -v $(CURDIR)/src:/workspace/src \
 	  -v $(CURDIR)/tests:/workspace/tests -v $(MAIN)/artifacts:/workspace/artifacts \
-	  -v $(CURDIR)/pyproject.toml:/workspace/pyproject.toml \
+	  -v $(CURDIR)/pyproject.toml:/workspace/pyproject.toml -v $(CURDIR)/Makefile:/workspace/Makefile:ro \
 	  -v cafa6-cache:/cache $(IMAGE) python -m pytest $(ARGS)
+
+# ---------------------------------------------------------------------------------------------
+# make submission: Data/ -> validated submission file (US1), one command, no orchestrator module.
+#
+#   make submission                       # defaults below (Homology + MLP(ProtT5), Test superset)
+#   make submission SOURCE=prott5 OUT=artifacts/test_superset/submission.tsv THREADS=8
+#
+# Variables (paths are relative to /workspace inside the container):
+#   SOURCE   source name of the MLP/embeddings; must match the names inside CONFIG (default prott5)
+#   CONFIG   JSON for `cafa6.submission` (hits, weights, models, embeddings under the "predictor" key)
+#   OUT      submission file to write
+#   THREADS  DIAMOND threads;  ART  artifact root;  SPLIT_SEED  seed of the Cluster split
+# The steps run in this order and `make` stops at the first failing one:
+#   1. folds         Cluster split of the Train set (skipped when $(ART)/split/folds.tsv exists)
+#   2. embeddings    ProtT5 for the Train set and the Test superset (resumable through the sha1 cache)
+#   3. homology      DIAMOND per fold (validation hits) and Test superset vs Train (self hits dropped, ADR 0002)
+#   4. ensemble fit  out-of-fold MLPs, final MLP on all Train, pooled blend weights (fit_final)
+#   5. submission    `cafa6.submission --predictor ...`; it validates the written file with
+#                    validate_submission and exits non-zero on any problem, so a bad file fails the make.
+# Needs a GPU and hours for the full Data/ (embedding extraction dominates); `make test` runs the same
+# chain on ~50 synthetic proteins with fake embeddings (real ProtT5 extraction is NOT part of that test).
+# Regenerating the real Test superset submission is ticket 22, not this target.
+# ---------------------------------------------------------------------------------------------
+SOURCE     ?= prott5
+ART        ?= artifacts
+CONFIG     ?= configs/ticket14_ensemble.json
+OUT        ?= $(ART)/test_superset/submission.tsv
+THREADS    ?= 4
+SPLIT_SEED ?= 0
+RUN = docker run --rm $(GPU) --shm-size=8g --ulimit nofile=65536 \
+	  -v $(MAIN)/Data:/workspace/Data:ro -v $(CURDIR)/src:/workspace/src -v $(CURDIR)/configs:/workspace/configs:ro \
+	  -v $(MAIN)/artifacts:/workspace/artifacts -v $(CURDIR)/pyproject.toml:/workspace/pyproject.toml \
+	  -v cafa6-cache:/cache $(IMAGE)
+
+submission:
+	$(RUN) bash -c 'test -f $(ART)/split/folds.tsv || python -c "from cafa6.split import build_cluster_split; build_cluster_split(\"Data/Train/train_sequences.fasta\", \"$(ART)/split\", seed=$(SPLIT_SEED))"'
+	$(RUN) python -m cafa6.prott5.extract --fasta Data/Train/train_sequences.fasta --out $(ART)/embeddings/train_$(SOURCE) --dash-root $(ART)/training
+	$(RUN) python -m cafa6.prott5.extract --fasta Data/Test/testsuperset.fasta --out $(ART)/embeddings/test_$(SOURCE) --dash-root $(ART)/training
+	$(RUN) python -m cafa6.homology --data-dir Data --folds $(ART)/split/folds.tsv --hits-dir $(ART)/homology --threads $(THREADS)
+	$(RUN) python -m cafa6.ensemble.oof --emb-dir $(ART)/embeddings/train_$(SOURCE) --name $(SOURCE)
+	$(RUN) python -m cafa6.ensemble.fit_final mlp --emb-dir $(ART)/embeddings/train_$(SOURCE) --name $(SOURCE)
+	$(RUN) python -m cafa6.ensemble.fit_final weights --sources $(SOURCE)
+	$(RUN) python -m cafa6.testsuperset --data-dir Data --out $(ART)/test_superset/hits.tsv.gz --threads $(THREADS)
+	$(RUN) python -m cafa6.submission --data-dir Data --output $(OUT) --config $(CONFIG) --predictor cafa6.testsuperset:build_ensemble_predictor
