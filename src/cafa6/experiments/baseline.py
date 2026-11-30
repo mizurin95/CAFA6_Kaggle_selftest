@@ -115,9 +115,13 @@ def append_record(path, record: dict) -> None:
 
 
 def current_git_commit() -> str:
+    """HEAD's SHA, suffixed `-dirty` when tracked files have uncommitted changes (untracked files ignored)."""
     try:
-        return subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True,
-                              check=True).stdout.strip()
+        sha = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True,
+                             check=True).stdout.strip()
+        changed = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"],
+                                 capture_output=True, text=True, check=True).stdout.strip()
+        return f"{sha}-dirty" if changed else sha
     except Exception:
         return "unknown"
 

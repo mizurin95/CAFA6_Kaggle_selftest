@@ -2,3 +2,11 @@
 pythonpath = ["src"]
 testpaths = ["tests"]
 markers = ["integration: runs real external tools (DIAMOND) on synthetic data; fails, not skips, inside the Docker image when a tool is missing"]
+
+[tool.ruff]
+# Minimal on purpose: only rules that flag real bugs (syntax errors, undefined names, invalid
+# comparisons). Extend deliberately, not to chase style.
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82"]
