@@ -10,6 +10,7 @@ family members (DIAMOND hits) and 2 random sequences (no hit, so the MLP alone m
 a family term (sequence AND embedding carry it) and a trait term (only the embedding carries it), so both the
 Homology transfer and the MLP matter.
 """
+import json
 import os
 import shutil
 from pathlib import Path
@@ -18,7 +19,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from cafa6.data import GoGraph
+from cafa6.data import GoGraph, build_label_sets, load_annotations, read_fasta_dict
 from cafa6.ensemble.fit_final import pooled_weights, train_mlp
 from cafa6.ensemble.oof import build_oof
 from cafa6.ensemble.predictor import MlpPredictor
@@ -26,9 +27,8 @@ from cafa6.experiments.baseline import load_folds
 from cafa6.homology.runner import HomologyConfig, run_homology
 from cafa6.submission.__main__ import main as submission_main
 from cafa6.submission.validator import validate_submission
-from cafa6.data import build_label_sets, load_annotations, read_fasta_dict
 from cafa6.metric import load_ia
-from cafa6.testsuperset import embedding_lookup, run_homology as run_test_homology
+from cafa6.testsuperset import build_ensemble_predictor, embedding_lookup, run_homology as run_test_homology
 
 pytestmark = pytest.mark.integration
 
@@ -132,7 +132,6 @@ def test_submission_chain_on_synthetic_proteins(tmp_path):
               k=k, epochs=15, device="cpu", git_commit="test")
     weights = pooled_weights(["syn"], data, folds_file, art / "homology", art / "ensemble" / "oof", per_fold=8)
     weights_path = art / "ensemble" / "weights_syn.json"
-    import json
     weights_path.write_text(json.dumps(weights))
 
     # Final side: MLP on all Train proteins, Test superset DIAMOND with self hits dropped, then the submission CLI.
@@ -157,7 +156,6 @@ def test_submission_chain_on_synthetic_proteins(tmp_path):
     assert not validate_submission(out, graph, test_ids, 1500)
 
     # A protein without any hit falls back to the MLP alone (blend rule): its Confidence is the MLP's, not shrunk.
-    from cafa6.testsuperset import build_ensemble_predictor
     ens = build_ensemble_predictor(data, cfg["predictor"])
     mlp = MlpPredictor.load(model, embedding_lookup(emb["test"]), device="cpu")
     got = ens.predict(NO_HIT)

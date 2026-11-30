@@ -40,9 +40,9 @@ test:
 #   SOURCE   source name of the MLP/embeddings; must match the names inside CONFIG (default prott5)
 #   CONFIG   JSON for `cafa6.submission` (hits, weights, models, embeddings under the "predictor" key)
 #   OUT      submission file to write
-#   THREADS  DIAMOND threads;  ART  artifact root;  SPLIT_SEED  seed of the Cluster split
+#   THREADS  DIAMOND threads;  SPLIT_SEED  seed of the Cluster split
 # The steps run in this order and `make` stops at the first failing one:
-#   1. folds         Cluster split of the Train set (skipped when $(ART)/split/folds.tsv exists)
+#   1. folds         Cluster split of the Train set (skipped when artifacts/split/folds.tsv exists)
 #   2. embeddings    ProtT5 for the Train set and the Test superset (resumable through the sha1 cache)
 #   3. homology      DIAMOND per fold (validation hits) and Test superset vs Train (self hits dropped, ADR 0002)
 #   4. ensemble fit  out-of-fold MLPs, final MLP on all Train, pooled blend weights (fit_final)
@@ -53,9 +53,8 @@ test:
 # Regenerating the real Test superset submission is ticket 22, not this target.
 # ---------------------------------------------------------------------------------------------
 SOURCE     ?= prott5
-ART        ?= artifacts
 CONFIG     ?= configs/ticket14_ensemble.json
-OUT        ?= $(ART)/test_superset/submission.tsv
+OUT        ?= artifacts/test_superset/submission.tsv
 THREADS    ?= 4
 SPLIT_SEED ?= 0
 RUN = docker run --rm $(GPU) --shm-size=8g --ulimit nofile=65536 \
@@ -63,13 +62,14 @@ RUN = docker run --rm $(GPU) --shm-size=8g --ulimit nofile=65536 \
 	  -v $(MAIN)/artifacts:/workspace/artifacts -v $(CURDIR)/pyproject.toml:/workspace/pyproject.toml \
 	  -v cafa6-cache:/cache $(IMAGE)
 
+.PHONY: submission
 submission:
-	$(RUN) bash -c 'test -f $(ART)/split/folds.tsv || python -c "from cafa6.split import build_cluster_split; build_cluster_split(\"Data/Train/train_sequences.fasta\", \"$(ART)/split\", seed=$(SPLIT_SEED))"'
-	$(RUN) python -m cafa6.prott5.extract --fasta Data/Train/train_sequences.fasta --out $(ART)/embeddings/train_$(SOURCE) --dash-root $(ART)/training
-	$(RUN) python -m cafa6.prott5.extract --fasta Data/Test/testsuperset.fasta --out $(ART)/embeddings/test_$(SOURCE) --dash-root $(ART)/training
-	$(RUN) python -m cafa6.homology --data-dir Data --folds $(ART)/split/folds.tsv --hits-dir $(ART)/homology --threads $(THREADS)
-	$(RUN) python -m cafa6.ensemble.oof --emb-dir $(ART)/embeddings/train_$(SOURCE) --name $(SOURCE)
-	$(RUN) python -m cafa6.ensemble.fit_final mlp --emb-dir $(ART)/embeddings/train_$(SOURCE) --name $(SOURCE)
+	$(RUN) bash -c 'test -f artifacts/split/folds.tsv || python -c "from cafa6.split import build_cluster_split; build_cluster_split(\"Data/Train/train_sequences.fasta\", \"artifacts/split\", seed=$(SPLIT_SEED))"'
+	$(RUN) python -m cafa6.prott5.extract --fasta Data/Train/train_sequences.fasta --out artifacts/embeddings/train_$(SOURCE) --dash-root artifacts/training
+	$(RUN) python -m cafa6.prott5.extract --fasta Data/Test/testsuperset.fasta --out artifacts/embeddings/test_$(SOURCE) --dash-root artifacts/training
+	$(RUN) python -m cafa6.homology --data-dir Data --folds artifacts/split/folds.tsv --hits-dir artifacts/homology --threads $(THREADS)
+	$(RUN) python -m cafa6.ensemble.oof --emb-dir artifacts/embeddings/train_$(SOURCE) --name $(SOURCE)
+	$(RUN) python -m cafa6.ensemble.fit_final mlp --emb-dir artifacts/embeddings/train_$(SOURCE) --name $(SOURCE)
 	$(RUN) python -m cafa6.ensemble.fit_final weights --sources $(SOURCE)
-	$(RUN) python -m cafa6.testsuperset --data-dir Data --out $(ART)/test_superset/hits.tsv.gz --threads $(THREADS)
+	$(RUN) python -m cafa6.testsuperset --data-dir Data --out artifacts/test_superset/hits.tsv.gz --threads $(THREADS)
 	$(RUN) python -m cafa6.submission --data-dir Data --output $(OUT) --config $(CONFIG) --predictor cafa6.testsuperset:build_ensemble_predictor
