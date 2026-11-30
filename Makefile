@@ -1,5 +1,9 @@
 IMAGE ?= cafa6:latest
 GPU   ?= --gpus all
+# Containers run as root by default, so files they write into artifacts/ belong to root. To write as
+# yourself, run `make fix-perms` once, then pass USER_FLAG="--user $(id -u):$(id -g)" (GPU access works
+# as non-root; the cafa6-cache volume and artifacts/ must be owned by you, which fix-perms does).
+USER_FLAG ?=
 # Data/ and artifacts/ are untracked and live in the main checkout; git worktrees share them.
 MAIN := $(abspath $(shell git rev-parse --git-common-dir)/..)
 
@@ -22,9 +26,17 @@ shell:
 gpu-check:
 	docker run --rm $(GPU) $(IMAGE) python -c "import torch;print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
 
+# One-time: hand artifacts/ and the cafa6-cache volume to the host user (needed for USER_FLAG).
+fix-perms:
+	docker run --rm -v $(MAIN)/artifacts:/a -v cafa6-cache:/c alpine chown -R $(shell id -u):$(shell id -g) /a /c
+
+# Static check on the host (no Docker, seconds): `pip install ruff`; rules live in pyproject.toml.
+lint:
+	ruff check src tests
+
 # make test ARGS="tests/data -x"
 test:
-	docker run --rm $(GPU) --shm-size=8g \
+	docker run --rm $(GPU) $(USER_FLAG) --shm-size=8g \
 	  -v $(MAIN)/Data:/workspace/Data:ro -v $(CURDIR)/src:/workspace/src \
 	  -v $(CURDIR)/tests:/workspace/tests -v $(MAIN)/artifacts:/workspace/artifacts \
 	  -v $(CURDIR)/pyproject.toml:/workspace/pyproject.toml -v $(CURDIR)/Makefile:/workspace/Makefile:ro \
@@ -57,7 +69,7 @@ CONFIG     ?= configs/ticket14_ensemble.json
 OUT        ?= artifacts/test_superset/submission.tsv
 THREADS    ?= 4
 SPLIT_SEED ?= 0
-RUN = docker run --rm $(GPU) --shm-size=8g --ulimit nofile=65536 -e PYTHONPATH=/workspace/src \
+RUN = docker run --rm $(GPU) $(USER_FLAG) --shm-size=8g --ulimit nofile=65536 -e PYTHONPATH=/workspace/src \
 	  -v $(MAIN)/Data:/workspace/Data:ro -v $(CURDIR)/src:/workspace/src -v $(CURDIR)/configs:/workspace/configs:ro \
 	  -v $(MAIN)/artifacts:/workspace/artifacts -v $(CURDIR)/pyproject.toml:/workspace/pyproject.toml \
 	  -v cafa6-cache:/cache $(IMAGE)

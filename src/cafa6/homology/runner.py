@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from cafa6.data import ASPECTS, GoGraph, build_label_sets, load_annotations
+from cafa6.data import ASPECTS, GoGraph, build_label_sets, load_annotations, read_fasta_dict
 from cafa6.experiments import ExperimentConfig, append_record
 from cafa6.experiments.baseline import current_git_commit, load_folds, predict_fold
 from cafa6.metric import AVERAGINGS, evaluate, load_ia
@@ -160,7 +160,7 @@ def run_experiment(data_dir, folds_path, log_path, config=None, fold_ids=None, w
     graph = GoGraph.from_obo(data_dir / "Train" / "go-basic.obo")
     ann = load_annotations(data_dir / "Train" / "train_terms.tsv")
     labels = build_label_sets(ann, graph)
-    seqs = read_fasta(data_dir / "Train" / "train_sequences.fasta")
+    seqs = read_fasta_dict(data_dir / "Train" / "train_sequences.fasta")
     folds = load_folds(folds_path)
     ia = load_ia(data_dir / "IA.tsv")
     recs = run_homology(ann, labels, folds, seqs, graph, ia, config, fold_ids, workdir, hits_dir, bins)
