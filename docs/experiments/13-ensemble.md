@@ -162,7 +162,7 @@ RAM lấy từ `ru_maxrss` (gồm cả trang mmap của file embedding nên là 
 
 ## 11. Experiment log
 
-Các record trong `artifacts/experiments/runs.jsonl`: `kind: "ensemble-oof-mlp"` (nhãn `oof-esm2`, `oof-prott5`, `oof-esm2_prott5`; thời gian, RAM, VRAM), `kind: "ensemble"` (nhãn `ensemble-5fold`: `results[macro|micro][cấu hình]` gồm `fmax`, std, `nk_mean`, `per_fold`, `holdout` PK-random/PK-specific/LK; `weights` theo cấu hình, fold, Aspect; `terms_dropped_by_cap`), `kind: "ensemble-policy"` (nhãn `ensemble-policy-esm2-prott5`: bảng mục 7). `validation_kind` = "ensemble: internal NK-style validation on Cluster split (weights chosen on a separate selector fold), plus approximate PK-like / LK-like simulation by Annotation holdout; NOT the official score". Commit ghi trong log là `f86c4e1-wt` (worktree trên f86c4e1 chưa commit lúc chạy); mã đã commit nằm trên nhánh worktree.
+Các record trong `artifacts/experiments/runs.jsonl`: `kind: "ensemble-oof-mlp"` (nhãn `oof-esm2`, `oof-prott5`, `oof-esm2_prott5`; thời gian, RAM, VRAM), `kind: "ensemble"` (nhãn `ensemble-5fold`: `results[macro|micro][cấu hình]` gồm `fmax`, std, `nk_mean`, `per_fold`, `holdout` PK-random/PK-specific/LK; `weights` theo cấu hình, fold, Aspect; `terms_dropped_by_cap`), `kind: "ensemble-policy"` (nhãn `ensemble-policy-esm2-prott5`: bảng mục 7). `validation_kind` = "ensemble: internal NK-style validation on Cluster split (weights chosen on a separate selector fold), plus approximate PK-like / LK-like simulation by Annotation holdout; NOT the official score". Commit ghi trong log là `f86c4e1-wt` (worktree trên f86c4e1 chưa commit lúc chạy); mã ticket 13 đã được commit (`a6a67c3`) và merge vào nhánh tích hợp (`e45d5b6`).
 
 ## 12. Chạy lại
 
