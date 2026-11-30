@@ -11,3 +11,7 @@ Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### Running and checking
+
+Tests, lint, submission, experiment reports and the run log: `docs/agents/running.md`. Coding judgement calls: `CODING_STANDARDS.md`.

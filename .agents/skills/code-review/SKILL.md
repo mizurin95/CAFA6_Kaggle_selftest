@@ -77,6 +77,8 @@ If the spec is missing, skip the Spec sub-agent and note this in the final repor
 
 Present the two reports under `## Standards` and `## Spec` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the two axes are deliberately separate (see _Why two axes_).
 
+Before presenting, check each report's most severe findings against the source: read the code or the data (run logs, tickets) that the claim rests on. Mark a finding **Unverified** when you could not. State the review's coverage: which files of the diff each sub-agent actually read.
+
 End with a one-line summary: total findings per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
 
 ## Why two axes
