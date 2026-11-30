@@ -17,6 +17,8 @@ def sequence_key(sequence: str) -> str:
 
 
 class DiskCache:
+    MAX_OPEN = 128
+
     def __init__(self, directory):
         self.dir = Path(directory)
         self.dir.mkdir(parents=True, exist_ok=True)
@@ -27,7 +29,7 @@ class DiskCache:
                 continue
             for row, key in enumerate(np.load(keys_path)):
                 self._index.setdefault(str(key), (emb_path, row))
-        self._open: dict[Path, np.ndarray] = {}
+        self._open: dict[Path, np.ndarray] = {}  # at most MAX_OPEN memory maps (insertion order = age)
 
     def __contains__(self, key: str) -> bool:
         return key in self._index
@@ -35,6 +37,8 @@ class DiskCache:
     def get(self, key: str) -> np.ndarray:
         path, row = self._index[key]
         if path not in self._open:
+            while len(self._open) >= self.MAX_OPEN:  # one fd per mmap: thousands of shards exhaust ulimit -n
+                self._open.pop(next(iter(self._open)))
             self._open[path] = np.load(path, mmap_mode="r")
         return np.array(self._open[path][row])
 

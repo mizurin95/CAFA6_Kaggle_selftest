@@ -26,13 +26,13 @@ def main() -> None:
     p.add_argument("--cache", default="/workspace/artifacts/embeddings/cache")
     p.add_argument("--out", required=True)
     p.add_argument("--extrapolate-fasta", help="FASTA whose size/length mix to extrapolate to")
-    a = p.parse_args()
+    args = p.parse_args()
 
-    records = read_fasta(a.fasta)
-    random.Random(a.seed).shuffle(records)
-    records = records[: a.n]
-    ex = EmbeddingExtractor(a.model, cache_dir=a.cache, long_policy=a.policy,
-                            max_tokens_per_batch=a.max_tokens)
+    records = read_fasta(args.fasta)
+    random.Random(args.seed).shuffle(records)
+    records = records[: args.n]
+    ex = EmbeddingExtractor(args.model, cache_dir=args.cache, long_policy=args.policy,
+                            max_tokens_per_batch=args.max_tokens)
     torch.cuda.reset_peak_memory_stats()
     t0 = time.perf_counter()
     emb = ex.embed([s for _, s in records])
@@ -41,7 +41,7 @@ def main() -> None:
 
     residues = sum(len(s) for _, s in records)
     bench = {
-        "model": a.model, "policy": a.policy, "device": ex.device, "dtype": ex.dtype,
+        "model": args.model, "policy": args.policy, "device": ex.device, "dtype": ex.dtype,
         "n_sequences": len(records), "seconds": dt, "computed": ex.stats.computed,
         "cache_hits": ex.stats.cache_hits, "windows": ex.stats.windows,
         "oom_retries": ex.stats.oom_retries, "max_tokens_per_batch_final": ex.max_tokens_per_batch,
@@ -50,13 +50,13 @@ def main() -> None:
         "mean_length": residues / len(records),
         "peak_vram_gib": torch.cuda.max_memory_allocated() / 2**30,
     }
-    if a.extrapolate_fasta and ex.stats.computed:
-        tgt = read_fasta(a.extrapolate_fasta)
+    if args.extrapolate_fasta and ex.stats.computed:
+        tgt = read_fasta(args.extrapolate_fasta)
         res_t = sum(len(s) for _, s in tgt)
         bench["target_n_sequences"] = len(tgt)
         bench["estimate_hours_by_sequences"] = len(tgt) / bench["sequences_per_second"] / 3600
         bench["estimate_hours_by_residues"] = res_t / bench["residues_per_second"] / 3600
-    out = Path(a.out)
+    out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     np.save(out / "embeddings.npy", emb.astype(np.float16))
     (out / "ids.txt").write_text("\n".join(i for i, _ in records))

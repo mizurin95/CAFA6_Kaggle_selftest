@@ -6,6 +6,8 @@ import subprocess
 from collections import defaultdict
 from pathlib import Path
 
+from cafa6.data.fasta import header_token, iter_fasta
+
 MAX_THREADS = 4  # shared machine: never use more
 MEMORY_LIMIT = "4G"
 SENSITIVITY = 7.0  # MMseqs2 -s for the similarity search (default 5.7 misses remote pairs)
@@ -35,7 +37,7 @@ def _clean_fasta(fasta: Path, workdir: Path) -> tuple[Path, list[str]]:
     with Path(fasta).open() as src, clean.open("w") as dst:
         for line in src:
             if line.startswith(">"):
-                names.append(line[1:].split()[0])
+                names.append(header_token(line))
                 dst.write(f">{len(names) - 1}\n")
             else:
                 dst.write(line)
@@ -56,11 +58,6 @@ def _search(fasta: Path, workdir: Path, floor: float, coverage: float,
             q, t, ident = line.rstrip("\n").split("\t")
             if q != t:
                 yield names[int(q)], names[int(t)], float(ident)
-
-
-def _read_ids(fasta: Path) -> list[str]:
-    with Path(fasta).open() as fh:
-        return [l[1:].split()[0] for l in fh if l.startswith(">")]
 
 
 def cluster_fasta(fasta, workdir, min_seq_id: float = 0.5, coverage: float = 0.8,
@@ -173,7 +170,7 @@ def build_cluster_split(fasta, out_dir, n_folds: int = 5, seed: int = 0,
     }
     with (out_dir / "folds.tsv").open("w") as fh:
         fh.write("protein\tfold\n")
-        for p in _read_ids(fasta):
+        for p, _ in iter_fasta(fasta, key=header_token):
             fh.write(f"{p}\t{folds[p]}\n")
     (out_dir / "report.json").write_text(json.dumps(report, indent=2))
     return report
